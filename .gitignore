@@ -1,0 +1,53 @@
+# ===== 依赖与缓存 =====
+node_modules/
+.gradle/
+.cache/
+.kotlin/
+
+# ===== 本地构建产物 / 发布安装包（由 build.sh 重建）=====
+build/
+dist/
+out/
+*.apk
+*.aab
+*.apks
+*.apk.idsig
+*.idsig
+*.dex
+*.class
+*.o
+*.so
+
+# ===== 本地环境、日志与设备配置 =====
+.env
+.env.*
+!.env.example
+*.log
+.build-*.log
+logs/
+local.properties
+
+# ===== 签名材料、口令与私钥：绝不入库 =====
+keystore/
+signing/
+.wms-signing/
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+*.pass
+ks.pass
+
+# ===== IDE、编辑器与操作系统临时文件 =====
+.idea/
+.vscode/
+.fleet/
+*.iml
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
