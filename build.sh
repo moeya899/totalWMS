@@ -5,6 +5,8 @@
 #   ANDROID_SDK_ROOT / ANDROID_HOME Android SDK 根目录
 #   ANDROID_BUILD_TOOLS_VERSION    可选，默认 37.0.0
 #   ANDROID_PLATFORM               可选，默认 android-36
+#   WMS_TRUSTED_HOST / WMS_HOST_SUFFIX / WMS_START_URL  可选，构建时注入受信 HTTPS 站点（默认 example.com）
+#   WMS_VERSION_CODE / WMS_VERSION_NAME  可选，默认 8 / 1.0.75
 #   WMS_SIGN_DIR / WMS_KS / WMS_KS_ALIAS / WMS_KS_PASS / WMS_KS_PASS_FILE 发布签名配置
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -61,9 +63,25 @@ DIST="dist"
 SIGN_DIR="${WMS_SIGN_DIR:-$HOME/.wms-signing}"
 KS="${WMS_KS:-$SIGN_DIR/wms-cloud.keystore}"
 KS_ALIAS="${WMS_KS_ALIAS:-wms-cloud}"
-VERSION_CODE="${WMS_VERSION_CODE:-7}"
-VERSION_NAME="${WMS_VERSION_NAME:-1.0.57}"
-OUT_APK="$DIST/仓储系统-手机端-v${VERSION_NAME}.apk"
+VERSION_CODE="${WMS_VERSION_CODE:-8}"
+VERSION_NAME="${WMS_VERSION_NAME:-1.0.75}"
+OUT_APK="$DIST/VIRTUOSA_-手机端-v${VERSION_NAME}.apk"
+TRUSTED_HOST="${WMS_TRUSTED_HOST:-wms.example.com}"
+HOST_SUFFIX="${WMS_HOST_SUFFIX:-example.com}"
+START_URL="${WMS_START_URL:-https://${TRUSTED_HOST}/?mobile=1&v=${VERSION_NAME}}"
+
+if ! printf '%s' "$TRUSTED_HOST" | grep -Eq '^[A-Za-z0-9.-]+$' || ! printf '%s' "$HOST_SUFFIX" | grep -Eq '^[A-Za-z0-9.-]+$'; then
+  echo "错误：WMS_TRUSTED_HOST / WMS_HOST_SUFFIX 只能是 ASCII 主机名或 IP。" >&2
+  exit 1
+fi
+if ! printf '%s' "$START_URL" | grep -Eq '^https://[^[:space:]"\\]+$'; then
+  echo "错误：WMS_START_URL 必须是 HTTPS，且不能包含空白、引号或反斜杠。" >&2
+  exit 1
+fi
+case "$START_URL" in
+  "https://${TRUSTED_HOST}/"*) ;;
+  *) echo "错误：WMS_START_URL 必须与 WMS_TRUSTED_HOST 匹配并以 / 开头路径。" >&2; exit 1 ;;
+esac
 
 # 发布签名材料只从工程目录之外读取；缺失时直接失败，绝不自动生成新密钥换锁。
 # 口令优先取环境变量 WMS_KS_PASS，其次取签名目录下的 ks.pass（仅当前用户可读）。
@@ -93,6 +111,20 @@ fi
 
 rm -rf "$OUT"
 mkdir -p "$OUT/res" "$OUT/gen" "$OUT/classes" "$OUT/dex" "$DIST"
+
+# 生产站点地址只在构建时注入临时 BuildConfig.java，生成在 build/gen（不入库、不打印口令）。
+mkdir -p "$OUT/gen/com/warehousecloud/wms"
+cat > "$OUT/gen/com/warehousecloud/wms/BuildConfig.java" <<EOF
+package com.warehousecloud.wms;
+
+final class BuildConfig {
+    static final String TRUSTED_HOST = "$TRUSTED_HOST";
+    static final String HOST_SUFFIX = "$HOST_SUFFIX";
+    static final String START_URL = "$START_URL";
+    private BuildConfig() {}
+}
+EOF
+echo "==> build config host=$TRUSTED_HOST versionCode=$VERSION_CODE versionName=$VERSION_NAME"
 
 echo "==> aapt2 compile"
 "$AAPT2" compile --dir "$APP/res" -o "$OUT/res/res.zip"

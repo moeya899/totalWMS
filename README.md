@@ -1,4 +1,4 @@
-# Warehouse Cloud Android · 仓储系统手机端 WebView 壳
+# VIRTUOSA_ Android · 仓储系统手机端 WebView 壳
 
 `warehouse-cloud-android` 是 [warehouse-cloud](../warehouse-cloud) 云端仓储系统的配套 Android 客户端。它刻意保持轻量：**不依赖 Gradle**，使用 `aapt2 + javac + d8 + zipalign + apksigner` 直接把一个 Java WebView 壳打成可安装的 APK，加载你自己部署的 HTTPS 站点。
 
@@ -32,18 +32,19 @@ warehouse-cloud-android/
 
 ### 3.1 设置你的站点域名
 
-编辑 `app/src/main/java/com/warehousecloud/wms/MainActivity.java`：
+`MainActivity` 从构建时生成的 `BuildConfig` 读取站点配置。源码默认仍是不可解析的 `wms.example.com`，真实生产地址只在构建命令中通过环境变量注入，不写回仓库：
 
-```java
-private static final String TRUSTED_HOST = "wms.example.com"; // ← 改为你的 HTTPS 站点主机名
-private static final String START_URL = "https://" + TRUSTED_HOST + "/?mobile=1&v=1.0.57";
-private static final String HOST_SUFFIX = "example.com";       // ← 受信根域，例如 example.com
+```bash
+export WMS_TRUSTED_HOST="wms.example.com"                 # 证书覆盖的实际 HTTPS 主机名
+export WMS_HOST_SUFFIX="example.com"                      # 下载/站内跳转受信根域
+export WMS_START_URL="https://${WMS_TRUSTED_HOST}/?mobile=1&v=1.0.75"  # 必须 HTTPS 且匹配受信主机
 ```
 
-- `TRUSTED_HOST`：WebView 实际访问的主机名，必须能被系统证书校验、可正常 HTTPS 访问。
-- `HOST_SUFFIX`：下载链接、站内跳转的域名白名单后缀；要能匹配你的站点及其子域。
+- `WMS_TRUSTED_HOST`：WebView 实际访问的主机名，必须能被系统证书校验、可正常 HTTPS 访问。
+- `WMS_HOST_SUFFIX`：下载链接、站内跳转的域名白名单后缀；要能匹配你的站点及其子域。
+- `WMS_START_URL`：完整移动入口；未设置时按版本自动生成 `https://${WMS_TRUSTED_HOST}/?mobile=1&v=${WMS_VERSION_NAME}`。
 - 仓库默认的 `example.com` 是保留示例域，不会连接任何真实业务系统；请勿把真实生产地址写回仓库提交。
-- 如果 `v=` 后的壳版本变化，可按需同步更新（仅用于让旧 WebView 缓存失效）。
+- 构建脚本校验主机名/URL 字符并生成到临时 `build/gen/.../BuildConfig.java`，该文件不入库；`v=` 随壳版本变化，用于让旧 WebView 缓存失效。
 
 ### 3.2 修改包名（可选）
 
@@ -53,7 +54,7 @@ private static final String HOST_SUFFIX = "example.com";       // ← 受信根�
 2. `app/src/main/java/com/warehousecloud/wms/MainActivity.java` 与 `PickingStore.java` 的 `package` 声明；
 3. 将源码目录 `app/src/main/java/com/warehousecloud/wms/` 移到与包名对应的新目录。
 
-应用名称在 `app/src/main/res/values/strings.xml`，可按品牌调整。
+应用名称 `VIRTUOSA_` 在 `app/src/main/res/values/strings.xml`；启动图标位于 `app/src/main/res/mipmap-*/`，自适应背景为白色、前景使用同一品牌插画。
 
 ## 4. 构建
 
@@ -116,12 +117,12 @@ export ANDROID_SDK_ROOT="/c/Users/<you>/AppData/Local/Android/Sdk"
 bash build.sh
 ```
 
-可选版本变量：`WMS_VERSION_CODE`（默认 `7`）、`WMS_VERSION_NAME`（默认 `1.0.57`）。
+可选版本变量：`WMS_VERSION_CODE`（默认 `8`）、`WMS_VERSION_NAME`（默认 `1.0.75`）。
 
 构建流程：`aapt2 compile` → `aapt2 link` → `javac` → `d8` → 写入 `classes.dex` → `zipalign` → `apksigner sign` → 验证。产物为：
 
 ```text
-dist/仓储系统-手机端-v<WMS_VERSION_NAME>.apk
+dist/VIRTUOSA_-手机端-v<WMS_VERSION_NAME>.apk
 ```
 
 `build/`、`dist/`、`*.apk`、`*.idsig` 都是可再生构建产物，已被 `.gitignore` 排除，请勿提交。
@@ -129,7 +130,7 @@ dist/仓储系统-手机端-v<WMS_VERSION_NAME>.apk
 ## 5. 安装与使用
 
 ```bash
-adb install -r "dist/仓储系统-手机端-v1.0.57.apk"
+adb install -r "dist/VIRTUOSA_-手机端-v1.0.75.apk"
 ```
 
 1. 确保手机能通过 HTTPS 访问你配置的 `TRUSTED_HOST`，且证书受系统信任。

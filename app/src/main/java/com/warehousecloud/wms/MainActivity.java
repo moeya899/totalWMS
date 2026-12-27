@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.ContentValues;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -17,6 +18,7 @@ import android.os.Environment;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -43,36 +45,92 @@ import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
+import org.json.JSONObject;
+
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.net.URLDecoder;
-import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
 
-    // 部署前改成你自己的 HTTPS 站点域名；示例域名不可解析，避免开源默认包连接任何真实站点。
-    private static final String TRUSTED_HOST = "wms.example.com";
-    // v1.0.57：入口带上壳版本参数。即使旧版 WebView 之前按启发式缓存了旧 index，
-    // 新 URL 也会绕过旧缓存重新取最新手机页面；仍保留 mobile=1 进入移动端。
-    // 本次壳更新：透明系统栏 + 全屏 edge-to-edge，通过原生 inset 注入 Web CSS 安全区变量。
-    private static final String START_URL = "https://" + TRUSTED_HOST + "/?mobile=1&v=1.0.57";
-    private static final String HOST_SUFFIX = "example.com";
+    // 生产地址不写进仓库：build.sh 在构建时从 WMS_TRUSTED_HOST/WMS_START_URL/WMS_HOST_SUFFIX 注入 BuildConfig。
+    // 未传环境变量时仍回退到不可解析的开源示例 example.com，绝不默认连接任何真实站点。
+    private static final String TRUSTED_HOST = BuildConfig.TRUSTED_HOST;
+    // START_URL 由构建方注入（HTTPS 强制），入口带 mobile=1 与壳版本参数以绕过旧 WebView 启发式缓存。
+    private static final String START_URL = BuildConfig.START_URL;
+    private static final String HOST_SUFFIX = BuildConfig.HOST_SUFFIX;
     private static final String BRIDGE = "WmsAndroid";
     private static final int REQ_FILE = 1001;
     private static final int MAX_BRIDGE_BYTES = 24 * 1024 * 1024;
     private static final int MAX_BRIDGE_BASE64_CHARS = ((MAX_BRIDGE_BYTES + 2) / 3) * 4;
-    private static final int MAX_FILENAME_CHARS = 120;
+    private static final int MAX_PENDING_EXPORTS = 8;
+    private static final Pattern CALLBACK_ID_PATTERN = Pattern.compile("[A-Za-z0-9_.:-]{1,128}");
+    private static final String TAG = "WmsExport";
 
     // 拦截页面内 <a download> 的 blob:/data: 下载：WebView 默认不处理这两类地址。
+    // 新桥 saveBase64Async 返回“是否入队”，最终落盘结果通过 window.__wmsNativeSaveResult(callbackId, result) 回传；
+    // 任何 JS/原生失败都必须 report 给页面，不允许空 catch 吞掉。
     private static final String DOWNLOAD_HOOK_JS =
         "(function(){" +
         "if(window.__wmsDlHook)return;window.__wmsDlHook=true;" +
+        "var seq=0;" +
+        "function ensureReceiver(){" +
+        "if(typeof window.__wmsNativeSaveResult==='function'&&window.__wmsNativeSaveResult.__wmsHandlesHook)return;" +
+        "var receive=function(id,result){" +
+        "var h=window.__wmsHookSaveHandlers;var fn=h&&h[id];if(typeof fn!=='function')return;" +
+        "try{delete h[id];}catch(e){}" +
+        "try{fn(result&&typeof result==='object'?result:{ok:false,message:'保存失败'});}catch(e){}" +
+        "};" +
+        "receive.__wmsHandlesHook=true;window.__wmsNativeSaveResult=receive;" +
+        "}" +
+        "function notify(detail){" +
+        "try{" +
+        "if(typeof window.__wmsNativeExportNotice==='function'){window.__wmsNativeExportNotice(detail);return;}" +
+        "if(window.WmsAndroid&&typeof window.WmsAndroid.showToast==='function'){window.WmsAndroid.showToast(detail.message);return;}" +
+        "window.dispatchEvent(new CustomEvent('wms-native-export-result',{detail:detail}));" +
+        "}catch(e){}" +
+        "}" +
+        "function report(result){" +
+        "var ok=!!(result&&result.ok===true);" +
+        "var msg=result&&result.message?String(result.message):(ok?'保存成功':'保存失败');" +
+        "notify({ok:ok,message:msg,name:result&&result.name?String(result.name):'',location:result&&result.location?String(result.location):''});" +
+        "}" +
+        "function save(name,mime,b64){" +
+        "var bridge=window.WmsAndroid;ensureReceiver();" +
+        "if(!bridge||typeof bridge.saveBase64Async!=='function'){report({ok:false,message:'当前 App 版本过旧，请更新后重试'});return;}" +
+        "var id='wms-hook-'+(++seq)+'-'+Date.now();" +
+        "var handlers=window.__wmsHookSaveHandlers||(window.__wmsHookSaveHandlers={});" +
+        "handlers[id]=report;" +
+        "var accepted=false;" +
+        "try{accepted=bridge.saveBase64Async(name,mime,b64,id)===true;}catch(e){accepted=false;}" +
+        "if(!accepted){try{delete handlers[id];}catch(e){}report({ok:false,message:'保存失败：App 未接受保存请求'});}" +
+        "}" +
+        "function saveBlobUrl(href,name){" +
+        "fetch(href).then(function(r){if(!r.ok)throw new Error('fetch');return r.blob();}).then(function(b){" +
+        "if(!b||!b.size)throw new Error('empty');" +
+        "var fr=new FileReader();" +
+        "fr.onerror=function(){report({ok:false,message:'保存失败：读取文件失败'});};" +
+        "fr.onload=function(){" +
+        "var s=String(fr.result||'');var i=s.indexOf(',');" +
+        "if(i<0){report({ok:false,message:'保存失败：读取文件失败'});return;}" +
+        "var meta=s.substring(5,i);var mime=meta.split(';')[0]||b.type||'application/octet-stream';" +
+        "save(name,mime,s.substring(i+1));" +
+        "};" +
+        "fr.readAsDataURL(b);" +
+        "}).catch(function(){report({ok:false,message:'保存失败：读取文件失败'});});" +
+        "}" +
+        "window.__wmsSaveBlobUrl=saveBlobUrl;" +
         "document.addEventListener('click',function(e){" +
         "var a=e.target&&e.target.closest?e.target.closest('a[download]'):null;" +
         "if(!a)return;var href=a.getAttribute('href')||'';" +
@@ -81,17 +139,12 @@ public class MainActivity extends Activity {
         "var name=a.getAttribute('download')||('download-'+Date.now());" +
         // data: 直接解出 base64 交给原生桥：不经过 fetch(data:)，不会被线上 CSP connect-src 拦截。
         "if(/^data:/i.test(href)){" +
-        "var di=href.indexOf(',');if(di<0)return;" +
+        "var di=href.indexOf(',');if(di<0){report({ok:false,message:'保存失败：文件为空'});return;}" +
         "var dm=href.substring(5,di);var dmime=dm.split(';')[0]||'application/octet-stream';" +
         "var dd=href.substring(di+1);" +
-        "if(!/;base64/i.test(dm)){try{dd=btoa(unescape(encodeURIComponent(decodeURIComponent(dd))));}catch(_){return;}}" +
-        "window.WmsAndroid.saveBase64(name,dmime,dd);return;}" +
-        "fetch(href).then(function(r){return r.blob();}).then(function(b){" +
-        "var fr=new FileReader();fr.onload=function(){var s=String(fr.result);" +
-        "var i=s.indexOf(',');if(i<0)return;var meta=s.substring(5,i);" +
-        "var mime=meta.split(';')[0]||b.type||'application/octet-stream';" +
-        "window.WmsAndroid.saveBase64(name,mime,s.substring(i+1));};" +
-        "fr.readAsDataURL(b);}).catch(function(){});" +
+        "if(!/;base64/i.test(dm)){try{dd=btoa(unescape(encodeURIComponent(decodeURIComponent(dd))));}catch(_){report({ok:false,message:'保存失败：文件内容无法解析'});return;}}" +
+        "save(name,dmime,dd);return;}" +
+        "saveBlobUrl(href,name);" +
         "},true);" +
         "})()";
 
@@ -114,6 +167,9 @@ public class MainActivity extends Activity {
     private PickingStore pickingStore;
     private int safeTopPx = -1;
     private int safeBottomPx = -1;
+    // 所有导出解码/校验/写盘/清理都在这个单线程队列串行执行：主线程只负责 UI 与结果回执。
+    private ExecutorService exportExecutor;
+    private final AtomicInteger pendingExports = new AtomicInteger(0);
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -122,6 +178,11 @@ public class MainActivity extends Activity {
         applyEdgeToEdge();
         // 拣货进度保存在应用私有目录；由原生层做 fsync + 原子替换，避免异常退出丢最后一次标记。
         pickingStore = new PickingStore(new File(getFilesDir(), "picking"));
+        exportExecutor = Executors.newSingleThreadExecutor(new ThreadFactory() {
+            @Override public Thread newThread(Runnable r) {
+                return new Thread(r, "wms-export");
+            }
+        });
 
         root = new FrameLayout(this);
         webView = new WebView(this);
@@ -457,52 +518,6 @@ public class MainActivity extends Activity {
         webView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
 
-    private static String sanitizeName(String name) {
-        String n = (name == null ? "" : name).trim();
-        // 路径分隔符、Windows 保留字符及全部控制字符统一替换；去掉前导点，避免隐藏文件或 "."/".."。
-        n = n.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
-        while (n.startsWith(".")) n = n.substring(1);
-        if (n.length() == 0) n = "download";
-        if (n.length() > MAX_FILENAME_CHARS) {
-            int dot = n.lastIndexOf('.');
-            String ext = (dot > 0 && n.length() - dot <= 16) ? n.substring(dot) : "";
-            int baseLen = Math.max(1, MAX_FILENAME_CHARS - ext.length());
-            n = n.substring(0, baseLen) + ext;
-        }
-        return n;
-    }
-
-    // 页面传入的 MIME 不可信：仅放行仓储系统实际导出所需的类型（以及无扩展名二进制兜底）。
-    private static String normalizeAllowedMime(String mime) {
-        if (mime == null) return "application/octet-stream";
-        String type = mime.trim().toLowerCase(Locale.ROOT);
-        int semi = type.indexOf(';');
-        if (semi >= 0) type = type.substring(0, semi).trim();
-        if (type.isEmpty()) return "application/octet-stream";
-        if (type.equals("image/png") || type.equals("image/jpeg") || type.equals("image/jpg")
-            || type.equals("image/gif") || type.equals("image/webp") || type.equals("image/bmp")) {
-            return type;
-        }
-        if (type.equals("application/pdf") || type.equals("application/json")
-            || type.equals("application/zip") || type.equals("application/x-zip-compressed")
-            || type.equals("application/octet-stream") || type.equals("text/csv")
-            || type.equals("application/csv") || type.equals("text/plain")
-            || type.equals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-            || type.equals("application/vnd.ms-excel")) {
-            return type;
-        }
-        return null;
-    }
-
-    private String uniqueName(String name) {
-        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
-        int dot = name.lastIndexOf('.');
-        if (dot > 0 && dot < name.length() - 1) {
-            return name.substring(0, dot) + "-" + stamp + name.substring(dot);
-        }
-        return name + "-" + stamp;
-    }
-
     private void handleDownload(String url, String userAgent, String contentDisposition, String mimeType) {
         if (url == null) return;
         if (url.startsWith("data:")) {
@@ -512,32 +527,25 @@ public class MainActivity extends Activity {
                 String meta = url.substring(5, comma);
                 String mime = meta.split(";")[0];
                 String data = url.substring(comma + 1);
-                byte[] bytes;
-                if (meta.contains(";base64")) {
-                    bytes = Base64.decode(data, Base64.DEFAULT);
-                } else {
-                    bytes = URLDecoder.decode(data, "UTF-8").getBytes("UTF-8");
-                }
+                boolean base64Encoded = meta.toLowerCase(Locale.ROOT).contains(";base64");
                 String name = nameFromContext(url, contentDisposition, mimeType, "download");
-                saveBytes(name, mime, bytes);
+                // 解码与写盘都交给专用导出线程；这里在主线程只切分 data: URL 字符串。
+                enqueueDataUrlSave(name, mime, base64Encoded, data);
             } catch (Exception e) {
                 toast("下载失败");
             }
             return;
         }
         if (url.startsWith("blob:")) {
-            String js = "(function(){fetch('" + url.replace("'", "\\'") + "').then(function(r){return r.blob();})"
-                + ".then(function(b){var fr=new FileReader();fr.onload=function(){var s=String(fr.result);"
-                + "var i=s.indexOf(',');if(i<0)return;var meta=s.substring(5,i);"
-                + "var mime=meta.split(';')[0]||b.type||'application/octet-stream';"
-                + "window.WmsAndroid.saveBase64(" + jsQuote(nameFromContext(url, contentDisposition, mimeType, "download")) + ",mime,s.substring(i+1));};"
-                + "fr.readAsDataURL(b);}).catch(function(){});})()";
+            String name = nameFromContext(url, contentDisposition, mimeType, "download");
+            String js = DOWNLOAD_HOOK_JS + ";window.__wmsSaveBlobUrl&&window.__wmsSaveBlobUrl("
+                + jsQuote(url) + "," + jsQuote(name) + ");";
             webView.evaluateJavascript(js, null);
             return;
         }
         if (!URLUtil.isNetworkUrl(url)) return;
         try {
-            String fileName = sanitizeName(unknownOrGuessName(url, contentDisposition, mimeType, null));
+            String fileName = ExportSupport.sanitizeName(unknownOrGuessName(url, contentDisposition, mimeType, null));
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
             String cookie = CookieManager.getInstance().getCookie(url);
             if (cookie != null) req.addRequestHeader("Cookie", cookie);
@@ -569,11 +577,11 @@ public class MainActivity extends Activity {
         }
         if (contentDisposition != null && contentDisposition.length() > 0) {
             String n = URLUtil.guessFileName("http://local/", contentDisposition, mimeType);
-            if (n != null && n.trim().length() > 0) return sanitizeName(n);
+            if (n != null && n.trim().length() > 0) return ExportSupport.sanitizeName(n);
         }
         String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType);
         String base = (fallback == null || fallback.length() == 0) ? "download" : fallback;
-        return sanitizeName(base + (ext != null ? "." + ext : ""));
+        return ExportSupport.sanitizeName(base + (ext != null ? "." + ext : ""));
     }
 
     private String unknownOrGuessName(String url, String contentDisposition, String mimeType, String fallback) {
@@ -583,7 +591,7 @@ public class MainActivity extends Activity {
             String ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType);
             name = "download" + (ext != null ? "." + ext : "");
         }
-        return sanitizeName(name);
+        return ExportSupport.sanitizeName(name);
     }
 
     private void toast(final String msg) {
@@ -594,49 +602,282 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void saveBytes(String rawName, String mime, byte[] bytes) {
-        String type = normalizeAllowedMime(mime);
+    /** 一次导出尝试的最终结果；只有 ok=true 才允许页面显示“已保存/导出成功”。 */
+    private static final class SaveOutcome {
+        final boolean ok;
+        final String code;
+        final String message;
+        final String name;
+        final String location;
+        final int bytes;
+
+        private SaveOutcome(boolean ok, String code, String message, String name, String location, int bytes) {
+            this.ok = ok;
+            this.code = code;
+            this.message = message;
+            this.name = name;
+            this.location = location;
+            this.bytes = bytes;
+        }
+
+        static SaveOutcome success(String name, String location, String message, int bytes) {
+            return new SaveOutcome(true, null, message, name, location, bytes);
+        }
+
+        static SaveOutcome failure(String code, String message) {
+            return new SaveOutcome(false, code, message, null, null, 0);
+        }
+    }
+
+    private static boolean isValidCallbackId(String callbackId) {
+        return callbackId != null && CALLBACK_ID_PATTERN.matcher(callbackId).matches();
+    }
+
+    private boolean tryReserveExportSlot() {
+        while (true) {
+            int current = pendingExports.get();
+            if (current >= MAX_PENDING_EXPORTS) return false;
+            if (pendingExports.compareAndSet(current, current + 1)) return true;
+        }
+    }
+
+    private boolean rejectExport(boolean reportToPage, String message) {
+        // 新异步契约由页面 Promise 展示失败；只有无回执的旧壳/原生下载才弹 Toast，避免双重提示。
+        if (!reportToPage) toast(message);
+        return false;
+    }
+
+    /**
+     * JavaBridge 线程入口：只做轻量校验并投递到单线程导出队列，绝不在主线程解码或写盘。
+     * reportToPage=true 时通过 deliverSaveResult 异步回执；返回 false 表示同步拒绝（未入队、不会回调）。
+     */
+    private boolean enqueueBase64Save(final String name, final String mime, final String base64,
+                                      final String callbackId, final boolean reportToPage) {
+        if (!isTrustedBridgeOrigin()) {
+            return rejectExport(reportToPage, "保存已拦截：当前页面不是受信任的 VIRTUOSA_ 页面");
+        }
+        if (reportToPage && !isValidCallbackId(callbackId)) {
+            return rejectExport(true, "保存请求无效");
+        }
+        final String type = ExportSupport.normalizeAllowedMime(mime);
+        if (type == null) {
+            return rejectExport(reportToPage, "不支持保存该类型的文件");
+        }
+        if (base64 == null || base64.isEmpty()) {
+            return rejectExport(reportToPage, "保存失败：文件为空");
+        }
+        // Base64 解码前先按编码长度拦截，避免超大字符串在解码时直接 OOM。
+        if (base64.length() > MAX_BRIDGE_BASE64_CHARS) {
+            return rejectExport(reportToPage, "文件超过 24 MB 上限，保存已取消");
+        }
+        final ExecutorService executor = exportExecutor;
+        if (executor == null || executor.isShutdown()) {
+            return rejectExport(reportToPage, "保存失败，请重试");
+        }
+        if (!tryReserveExportSlot()) {
+            return rejectExport(reportToPage, "正在保存其他文件，请稍后重试");
+        }
+        try {
+            executor.execute(new Runnable() {
+                @Override public void run() {
+                    SaveOutcome outcome;
+                    try {
+                        outcome = performBase64Save(name, type, base64);
+                    } catch (Exception e) {
+                        Log.w(TAG, "base64 export failed", e);
+                        outcome = SaveOutcome.failure("SAVE_FAILED", "保存失败");
+                    } finally {
+                        pendingExports.decrementAndGet();
+                    }
+                    if (reportToPage) deliverSaveResult(callbackId, outcome);
+                    else toast(outcome.message);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            pendingExports.decrementAndGet();
+            return rejectExport(reportToPage, "保存失败，请重试");
+        }
+        return true;
+    }
+
+    /** 仅在专用导出线程执行：Base64 解码、大小校验、落盘。 */
+    private SaveOutcome performBase64Save(String rawName, String type, String base64) {
+        final byte[] bytes;
+        try {
+            bytes = Base64.decode(base64, Base64.DEFAULT);
+        } catch (IllegalArgumentException e) {
+            return SaveOutcome.failure("BAD_BASE64", "保存失败：文件内容无法解码");
+        }
+        if (bytes.length == 0) return SaveOutcome.failure("EMPTY", "保存失败：文件为空");
+        if (bytes.length > MAX_BRIDGE_BYTES) return SaveOutcome.failure("TOO_LARGE", "文件超过 24 MB 上限，保存已取消");
+        return saveBytesNow(rawName, type, bytes);
+    }
+
+    /** 旧版 DownloadListener data: 下载：同样在专用导出线程完成解码与写盘。 */
+    private void enqueueDataUrlSave(final String rawName, final String mime, final boolean base64Encoded, final String payload) {
+        final String type = ExportSupport.normalizeAllowedMime(mime);
         if (type == null) {
             toast("不支持保存该类型的文件");
             return;
         }
-        String name = sanitizeName(uniqueName(sanitizeName(rawName)));
+        if (payload == null || payload.isEmpty()) {
+            toast("保存失败：文件为空");
+            return;
+        }
+        if (base64Encoded && payload.length() > MAX_BRIDGE_BASE64_CHARS) {
+            toast("文件超过 24 MB 上限，保存已取消");
+            return;
+        }
+        final ExecutorService executor = exportExecutor;
+        if (executor == null || executor.isShutdown() || !tryReserveExportSlot()) {
+            toast("保存失败，请稍后重试");
+            return;
+        }
+        try {
+            executor.execute(new Runnable() {
+                @Override public void run() {
+                    SaveOutcome outcome;
+                    try {
+                        final byte[] bytes = base64Encoded
+                            ? Base64.decode(payload, Base64.DEFAULT)
+                            : URLDecoder.decode(payload, "UTF-8").getBytes("UTF-8");
+                        if (bytes.length == 0) outcome = SaveOutcome.failure("EMPTY", "保存失败：文件为空");
+                        else if (bytes.length > MAX_BRIDGE_BYTES) outcome = SaveOutcome.failure("TOO_LARGE", "文件超过 24 MB 上限，保存已取消");
+                        else outcome = saveBytesNow(rawName, type, bytes);
+                    } catch (Exception e) {
+                        outcome = SaveOutcome.failure("DOWNLOAD_FAILED", "下载失败");
+                    } finally {
+                        pendingExports.decrementAndGet();
+                    }
+                    toast(outcome.message);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            pendingExports.decrementAndGet();
+            toast("下载失败");
+        }
+    }
+
+    /** 在专用导出线程执行落盘；返回结果只描述本次尝试，不抛到主线程。 */
+    private SaveOutcome saveBytesNow(String rawName, String mime, byte[] bytes) {
+        final String type = ExportSupport.normalizeAllowedMime(mime);
+        if (type == null) return SaveOutcome.failure("UNSUPPORTED_MIME", "不支持保存该类型的文件");
+        if (bytes == null || bytes.length == 0) return SaveOutcome.failure("EMPTY", "保存失败：文件为空");
+        if (bytes.length > MAX_BRIDGE_BYTES) return SaveOutcome.failure("TOO_LARGE", "文件超过 24 MB 上限，保存已取消");
+        final String name = ExportSupport.sanitizeName(
+            ExportSupport.uniqueName(ExportSupport.sanitizeName(rawName), new Date()));
+        final Context context = getApplicationContext();
         try {
             if (Build.VERSION.SDK_INT >= 29) {
-                boolean image = type.startsWith("image/");
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-                values.put(MediaStore.MediaColumns.MIME_TYPE, type);
-                if (image) {
-                    values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                        Environment.DIRECTORY_PICTURES + "/仓储系统");
-                    Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-                    if (uri == null) throw new IllegalStateException("insert failed");
-                    OutputStream os = getContentResolver().openOutputStream(uri);
-                    if (os == null) throw new IllegalStateException("open failed");
-                    try { os.write(bytes); } finally { os.close(); }
-                    toast("已保存到相册/图片：仓储系统");
-                } else {
-                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                    if (uri == null) throw new IllegalStateException("insert failed");
-                    OutputStream os = getContentResolver().openOutputStream(uri);
-                    if (os == null) throw new IllegalStateException("open failed");
-                    try { os.write(bytes); } finally { os.close(); }
-                    toast("已保存到下载目录：" + name);
+                final boolean image = type.startsWith("image/");
+                final Uri collection = image
+                    ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                final String relativePath = image
+                    ? Environment.DIRECTORY_PICTURES + "/VIRTUOSA_"
+                    : Environment.DIRECTORY_DOWNLOADS;
+                final MediaStoreTarget target = new MediaStoreTarget(
+                    context.getContentResolver(), collection, relativePath, name, type);
+                if (!ExportEngine.savePending(target, bytes)) {
+                    Log.w(TAG, "MediaStore export failed and was rolled back: " + name);
+                    return SaveOutcome.failure("SAVE_FAILED", "保存失败");
                 }
-            } else {
-                File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                if (dir == null) dir = getFilesDir();
-                if (!dir.exists()) dir.mkdirs();
-                File out = new File(dir, name);
-                FileOutputStream fos = new FileOutputStream(out);
-                try { fos.write(bytes); } finally { fos.close(); }
-                toast("已保存：" + out.getAbsolutePath());
+                final String location = image ? "相册/图片：VIRTUOSA_" : "下载目录";
+                final String message = image ? "已保存到相册/图片：VIRTUOSA_" : "已保存到下载目录：" + name;
+                return SaveOutcome.success(name, location, message, bytes.length);
             }
+            File dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null) dir = context.getFilesDir();
+            if (dir == null) return SaveOutcome.failure("NO_STORAGE", "保存失败：存储不可用");
+            if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory()) {
+                return SaveOutcome.failure("NO_STORAGE", "保存失败：无法创建保存目录");
+            }
+            if (!dir.isDirectory()) return SaveOutcome.failure("NO_STORAGE", "保存失败：无法创建保存目录");
+            final File out = ExportEngine.writeLegacyFile(dir, name, bytes);
+            return SaveOutcome.success(out.getName(), out.getAbsolutePath(), "已保存：" + out.getAbsolutePath(), bytes.length);
         } catch (Exception e) {
-            toast("保存失败");
+            Log.w(TAG, "export save failed", e);
+            return SaveOutcome.failure("SAVE_FAILED", "保存失败");
         }
+    }
+
+    /**
+     * API 29+ MediaStore 适配器：插入时 IS_PENDING=1，完整写入并关闭后 publish 清 0；
+     * delete 只作用于本次 insert 返回的 URI，绝不按文件名误删其他记录。
+     */
+    private static final class MediaStoreTarget implements ExportEngine.PendingMedia {
+        private final ContentResolver resolver;
+        private final Uri collection;
+        private final String relativePath;
+        private final String displayName;
+        private final String mime;
+
+        MediaStoreTarget(ContentResolver resolver, Uri collection, String relativePath, String displayName, String mime) {
+            this.resolver = resolver;
+            this.collection = collection;
+            this.relativePath = relativePath;
+            this.displayName = displayName;
+            this.mime = mime;
+        }
+
+        @Override public Object insert() throws Exception {
+            final ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
+            values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            return resolver.insert(collection, values);
+        }
+
+        @Override public OutputStream open(Object handle) throws Exception {
+            return resolver.openOutputStream((Uri) handle, "w");
+        }
+
+        @Override public int publish(Object handle) throws Exception {
+            final ContentValues done = new ContentValues();
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            return resolver.update((Uri) handle, done, null, null);
+        }
+
+        @Override public void delete(Object handle) throws Exception {
+            resolver.delete((Uri) handle, null, null);
+        }
+    }
+
+    /** 把最终结果回传页面（主线程 evaluateJavascript）；回调 id 与 JSON 都做转义，且只投递给当前受信任页面。 */
+    private void deliverSaveResult(final String callbackId, final SaveOutcome outcome) {
+        if (callbackId == null || callbackId.isEmpty() || outcome == null) return;
+        final String js;
+        try {
+            final JSONObject result = new JSONObject();
+            result.put("ok", outcome.ok);
+            if (outcome.ok) {
+                result.put("name", outcome.name == null ? "" : outcome.name);
+                result.put("location", outcome.location == null ? "" : outcome.location);
+                result.put("message", outcome.message == null ? "" : outcome.message);
+                result.put("bytes", outcome.bytes);
+            } else {
+                result.put("code", outcome.code == null ? "SAVE_FAILED" : outcome.code);
+                result.put("message", outcome.message == null ? "保存失败" : outcome.message);
+            }
+            js = "(function(){try{var f=window.__wmsNativeSaveResult;"
+                + "if(typeof f==='function'){f(" + JSONObject.quote(callbackId) + "," + result.toString() + ");}"
+                + "}catch(e){}})()";
+        } catch (Exception e) {
+            Log.w(TAG, "serialize export result failed", e);
+            return;
+        }
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                final WebView view = webView;
+                if (view == null || !isTrustedExportOrigin()) return;
+                try {
+                    view.evaluateJavascript(js, null);
+                } catch (Exception e) {
+                    Log.w(TAG, "deliver export result failed", e);
+                }
+            }
+        });
     }
 
     private class Bridge {
@@ -673,46 +914,26 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean saveBase64Async(final String name, final String mime, final String base64, final String callbackId) {
+            final boolean accepted = enqueueBase64Save(name, mime, base64, callbackId, true);
+            return accepted;
+        }
+
+        /**
+         * 旧版 Web 的兼容壳：仍是 void、不回执，但已改为走同一专用导出队列（不再在主线程解码/写盘）。
+         * 新页面必须使用 saveBase64Async 并等待 __wmsNativeSaveResult 才能提示成功。
+         */
+        @JavascriptInterface
         public void saveBase64(final String name, final String mime, final String base64) {
-            final String type = normalizeAllowedMime(mime);
-            if (type == null) {
-                toast("不支持保存该类型的文件");
-                return;
-            }
-            if (base64 == null || base64.isEmpty()) {
-                toast("保存失败：文件为空");
-                return;
-            }
-            // Base64 解码前先按编码长度拦截，避免超大字符串在 Java 堆里解码时直接 OOM。
-            if (base64.length() > MAX_BRIDGE_BASE64_CHARS) {
-                toast("文件超过 24 MB 上限，保存已取消");
-                return;
-            }
-            // @JavascriptInterface 回调在 JavaBridge 线程，取 WebView URL 必须切回 UI 线程。
-            runOnUiThread(new Runnable() {
-                @Override public void run() {
-                    if (!isTrustedExportOrigin()) {
-                        toast("保存已拦截：当前页面不是受信任的仓储系统页面");
-                        return;
-                    }
-                    final byte[] bytes;
-                    try {
-                        bytes = Base64.decode(base64, Base64.DEFAULT);
-                    } catch (Exception e) {
-                        toast("保存失败");
-                        return;
-                    }
-                    if (bytes.length == 0) {
-                        toast("保存失败：文件为空");
-                        return;
-                    }
-                    if (bytes.length > MAX_BRIDGE_BYTES) {
-                        toast("文件超过 24 MB 上限，保存已取消");
-                        return;
-                    }
-                    saveBytes(name, type, bytes);
-                }
-            });
+            enqueueBase64Save(name, mime, base64, null, false);
+        }
+
+        /** 仅供无回执的旧页面 / 普通 <a download> 钩子展示原生结果，受信任来源才允许。 */
+        @JavascriptInterface
+        public void showToast(final String message) {
+            if (message == null || message.isEmpty() || !isTrustedBridgeOrigin()) return;
+            final String text = message.length() > 160 ? message.substring(0, 160) : message;
+            toast(text);
         }
     }
 
@@ -750,6 +971,11 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (exportExecutor != null) {
+            // 已提交的保存任务必须完整跑完（写入/关闭/清 IS_PENDING 或失败清理），不能中断后留下半成品。
+            exportExecutor.shutdown();
+            exportExecutor = null;
+        }
         if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
             try {
                 getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
