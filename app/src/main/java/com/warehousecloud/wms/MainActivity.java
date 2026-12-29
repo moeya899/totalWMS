@@ -31,6 +31,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.MimeTypeMap;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -202,7 +203,8 @@ public class MainActivity extends Activity {
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setAllowFileAccess(false);
-        s.setAllowContentAccess(true);
+        // 只加载 HTTPS 业务页；上传走系统文件选择器，不依赖 WebView 直接读取 content:// 页面资源。
+        s.setAllowContentAccess(false);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setMediaPlaybackRequiresUserGesture(true);
         if (Build.VERSION.SDK_INT >= 21) {
@@ -216,6 +218,8 @@ public class MainActivity extends Activity {
         }
 
         webView.addJavascriptInterface(new Bridge(), BRIDGE);
+        // 发布包默认关闭；显式关闭，避免误开调试开关把页面脚本桥暴露给 adb/桌面调试。
+        WebView.setWebContentsDebuggingEnabled(false);
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -231,10 +235,41 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 if (url != null && url.startsWith("http")) {
+                    try { getSharedPreferences("wms_runtime", MODE_PRIVATE).edit().putInt("renderer_restarts", 0).apply(); } catch (Exception ignored) {}
                     view.evaluateJavascript(DOWNLOAD_HOOK_JS, null);
                     view.evaluateJavascript(SYSTEM_BAR_HOOK_JS, null);
                     pushSafeAreaToWeb();
                 }
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // API 26+：必须返回 true 表示应用自行处理，否则框架可能直接杀掉整个进程。
+                // 渲染进程已不可信：丢弃旧 WebView、移除 client，避免继续向已死实例投递导出回执。
+                boolean crashed = detail != null && detail.didCrash();
+                Log.w(TAG, "WebView renderer gone, crashed=" + crashed);
+                if (view != null) {
+                    try { view.setWebChromeClient(null); } catch (Exception ignored) {}
+                    try { view.setWebViewClient(null); } catch (Exception ignored) {}
+                    try { if (root != null) root.removeView(view); } catch (Exception ignored) {}
+                    try { view.destroy(); } catch (Exception ignored) {}
+                }
+                if (webView == view) webView = null;
+                if (isFinishing() || isDestroyed()) return true;
+                // 60 秒内最多重建 3 次，避免确定性崩溃造成无限重启；超限则体面退出并让用户重开。
+                try {
+                    android.content.SharedPreferences sp = getSharedPreferences("wms_runtime", MODE_PRIVATE);
+                    long now = System.currentTimeMillis();
+                    long last = sp.getLong("renderer_restart_at", 0L);
+                    int count = now - last < 60_000L ? sp.getInt("renderer_restarts", 0) + 1 : 1;
+                    sp.edit().putLong("renderer_restart_at", now).putInt("renderer_restarts", count).apply();
+                    if (count <= 3) recreate();
+                    else finish();
+                } catch (Exception e) {
+                    Log.w(TAG, "recreate after renderer loss failed", e);
+                    finish();
+                }
+                return true;
             }
 
             @Override
@@ -954,6 +989,12 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         if (webView != null) webView.saveState(outState);
+        // 文件选择回调绑定当前 WebView/Activity，不能序列化进 Bundle。页面销毁时主动取消旧回调，
+        // 避免旧控件永久等待；重建后的页面重新点上传即可发起新的选择（不尝试保存不可序列化的 ValueCallback）。
+        if (fileCallback != null) {
+            try { fileCallback.onReceiveValue(null); } catch (Exception ignored) {}
+            fileCallback = null;
+        }
     }
 
     @Override
