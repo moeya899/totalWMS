@@ -6,7 +6,7 @@
 #   ANDROID_BUILD_TOOLS_VERSION    可选，默认 37.0.0
 #   ANDROID_PLATFORM               可选，默认 android-36
 #   WMS_TRUSTED_HOST / WMS_HOST_SUFFIX / WMS_START_URL  可选，构建时注入受信 HTTPS 站点（默认 example.com）
-#   WMS_VERSION_CODE / WMS_VERSION_NAME  可选，默认 11 / 1.0.79（必须与网页 package.json 版本一致）
+#   WMS_VERSION_CODE / WMS_VERSION_NAME  可选，默认 11 / 1.0.79（安卓壳版本号独立于网页版本，两端各自发版）
 #   WMS_SIGN_DIR / WMS_KS / WMS_KS_ALIAS / WMS_KS_PASS / WMS_KS_PASS_FILE 发布签名配置
 set -euo pipefail
 cd "$(dirname "$0")"
