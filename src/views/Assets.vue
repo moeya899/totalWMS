@@ -785,10 +785,7 @@ function tabHeaderTip () {
 
         <div class="card asset-list-card">
           <div class="card-head">
-            <div>
-              <h3>资产列表</h3>
-              <span class="sub">{{ view.mode === 'group' ? `${groups.length} 种 · 共 ${filtered.length} 张卡` : `逐张显示 ${filtered.length} 张卡` }}</span>
-            </div>
+            <span class="muted">{{ view.mode === 'group' ? `${groups.length} 种 · 共 ${filtered.length} 张卡` : `逐张显示 ${filtered.length} 张卡` }}</span>
             <div class="row">
               <div class="view-switch" role="group" aria-label="资产列表显示方式">
                 <button type="button" :class="{ active: view.mode === 'group' }" :aria-pressed="view.mode === 'group'" @click="view.mode = 'group'">合并</button>
@@ -808,11 +805,10 @@ function tabHeaderTip () {
               </div>
               <div class="field" style="flex:0 0 auto"><label>&nbsp;</label><button class="btn" @click="view.kw = ''; view.cat = ''; view.custodian = ''; view.expanded = new Set()">重置</button></div>
             </div>
-
-            <div v-if="!filtered.length" class="empty">没有符合条件的资产。新资产请点右上角「新建资产入库单」建档。</div>
-
-            <template v-else-if="view.mode === 'group'">
-              <div class="table-scroll">
+          </div>
+          <div v-if="!filtered.length" class="card-body"><div class="empty">没有符合条件的资产。新资产请点右上角「新建资产入库单」建档。</div></div>
+          <div v-else class="card-body tight scroll">
+            <template v-if="view.mode === 'group'">
               <table class="asset-table asset-group-table">
                 <colgroup>
                   <col style="width:30%" /><col style="width:16%" /><col style="width:10%" /><col style="width:10%" /><col style="width:34%" />
@@ -853,11 +849,9 @@ function tabHeaderTip () {
                   </template>
                 </tbody>
               </table>
-              </div>
             </template>
 
             <template v-else>
-              <div class="table-scroll">
               <table class="flat-table asset-table asset-flat-table">
                 <colgroup>
                   <col style="width:40px" /><col style="width:252px" /><col style="width:116px" /><col style="width:88px" /><col style="width:360px" /><col style="width:132px" /><col />
@@ -878,7 +872,6 @@ function tabHeaderTip () {
                   </tr>
                 </tbody>
               </table>
-              </div>
             </template>
           </div>
         </div>
@@ -893,7 +886,7 @@ function tabHeaderTip () {
       <!-- ================= 资产单据 ================= -->
       <template v-else-if="tab === 'docs'">
         <div class="card asset-surface-card">
-          <div class="card-head"><div><h3>单据列表</h3><span class="sub">共 {{ filteredDocs.length }} 张单据{{ docFilterActive ? '（全部 ' + data.docs.length + ' 张）' : '' }} · 单据确认后只追加、不可作废，点行可查看明细</span></div></div>
+          <div class="card-head"><span class="muted">共 {{ filteredDocs.length }} 张单据{{ docFilterActive ? '（全部 ' + data.docs.length + ' 张）' : '' }} · 单据确认后只追加、不可作废，点行可查看明细</span></div>
           <div class="card-body">
             <div class="filter-bar asset-filter-bar docs-filter-bar">
               <div class="field"><label>关键词</label><input v-model="docFilter.kw" placeholder="单号 / 资产编号或名称 / 保管人 / 往来单位 / 备注" /></div>
@@ -907,8 +900,9 @@ function tabHeaderTip () {
               <div class="field"><label>结束日期</label><input v-model="docFilter.to" type="date" /></div>
               <div class="filter-reset-field"><button class="btn" :disabled="!docFilterActive" @click="resetDocsFilter">重置</button></div>
             </div>
-            <div v-if="!filteredDocs.length" class="empty">没有符合条件的单据</div>
-            <div v-else class="table-scroll">
+          </div>
+          <div v-if="!filteredDocs.length" class="card-body"><div class="empty">没有符合条件的单据</div></div>
+          <div v-else class="card-body tight scroll">
             <table class="asset-common-table clickable-rows docs-table">
               <thead><tr><th style="width:220px">单号</th><th style="width:124px">类型</th><th>摘要</th><th style="width:172px">时间</th></tr></thead>
               <tbody>
@@ -923,7 +917,6 @@ function tabHeaderTip () {
                 </tr>
               </tbody>
             </table>
-            </div>
           </div>
         </div>
       </template>
@@ -931,10 +924,9 @@ function tabHeaderTip () {
       <!-- ================= 资产盘点 ================= -->
       <template v-else-if="tab === 'stocktakes'">
         <div class="card asset-surface-card">
-          <div class="card-head"><div><h3>盘点单</h3><span class="sub">草稿可继续录入；确认后按实盘与账面的差异自动盘盈补数量 / 盘亏减数量，并写履历</span></div></div>
-          <div class="card-body">
-            <div v-if="!data.stocktakes.length" class="empty">还没有盘点单。点右上角「新建盘点单」开始：可全盘或按分类盘。</div>
-            <div v-else class="table-scroll">
+          <div class="card-head"><span class="muted">草稿可继续录入；确认后按实盘与账面的差异自动盘盈补数量 / 盘亏减数量，并写履历</span></div>
+          <div v-if="!data.stocktakes.length" class="card-body"><div class="empty">还没有盘点单。点右上角「新建盘点单」开始：可全盘或按分类盘。</div></div>
+          <div v-else class="card-body tight scroll">
             <table class="asset-common-table clickable-rows stocktake-table">
               <thead><tr><th style="width:208px">盘点单号</th><th style="width:156px">范围</th><th style="width:92px">状态</th><th>进度</th><th style="width:316px">创建 / 确认</th><th style="width:96px">操作</th></tr></thead>
               <tbody>
@@ -955,7 +947,6 @@ function tabHeaderTip () {
                 </tr>
               </tbody>
             </table>
-            </div>
           </div>
         </div>
       </template>
@@ -964,10 +955,7 @@ function tabHeaderTip () {
       <template v-else-if="tab === 'ledger'">
         <div class="card asset-surface-card">
           <div class="card-head">
-            <div>
-              <h3>资产流水账</h3>
-              <span class="sub">只追加的资产变动流水：入库建卡、出库、收回、盘盈盘亏；点单据号或资产编号可下钻查看原单 / 卡片</span>
-            </div>
+            <span class="muted">只追加的资产变动流水：入库建卡、出库、收回、盘盈盘亏；点单据号或资产编号可下钻查看原单 / 卡片</span>
           </div>
           <div class="card-body">
             <div class="filter-bar asset-filter-bar ledger-filter-bar">
@@ -990,9 +978,10 @@ function tabHeaderTip () {
               <span>盘亏 <b>{{ ledgerSummary.loss }}</b> 件</span>
               <span class="muted small">数量均为正数，方向看「业务类型」；同一出库的源行与拆出行同时命中时不重复计入合计</span>
             </div>
-            <div v-if="!filteredLedger.length" class="empty">没有符合条件的流水</div>
-            <div v-else class="table-scroll">
-              <table class="flat-table ledger-table asset-common-table">
+          </div>
+          <div v-if="!filteredLedger.length" class="card-body"><div class="empty">没有符合条件的流水</div></div>
+          <div v-else class="card-body tight scroll">
+            <table class="flat-table ledger-table asset-common-table">
                 <colgroup>
                   <col style="width:154px" /><col style="width:172px" /><col style="width:82px" /><col style="width:138px" /><col style="width:86px" /><col style="width:86px" /><col style="width:100px" /><col style="width:108px" /><col style="width:200px" />
                 </colgroup>
@@ -1015,9 +1004,10 @@ function tabHeaderTip () {
                     <td class="small muted ledger-note" :title="l.note || '—'">{{ l.note || '—' }}</td>
                   </tr>
                 </tbody>
-              </table>
-            </div>
-            <div v-if="filteredLedger.length" class="ledger-pager">
+            </table>
+          </div>
+          <div v-if="filteredLedger.length" class="card-body">
+            <div class="ledger-pager">
               <span class="muted small">第 {{ ledgerView.page }} / {{ ledgerPageCount }} 页 · 每页 {{ ledgerView.pageSize }} 条 · 共 {{ filteredLedger.length }} 条</span>
               <div class="row">
                 <button class="btn small" :disabled="ledgerView.page <= 1" @click="ledgerView.page = Math.max(1, ledgerView.page - 1)">上一页</button>
@@ -1461,7 +1451,7 @@ function tabHeaderTip () {
 .st-table th:last-child, .st-table td:last-child, .ledger-table th:last-child, .ledger-table td:last-child { background: transparent; }
 
 /* ===== 资产列表重排：表头与分组行不再比内容行更深；固定列宽；整行一致悬停 ===== */
-.assets-page .asset-list-card .table-scroll { background: var(--wms-surface); }
+.assets-page .asset-list-card .card-body.tight.scroll { background: var(--wms-surface); }
 .assets-page .asset-list-card .asset-table { table-layout: fixed; width: 100%; }
 .assets-page .asset-list-card .asset-group-table { min-width: 900px; }
 .assets-page .asset-list-card .asset-flat-table { min-width: 1120px; }
@@ -1611,6 +1601,12 @@ function tabHeaderTip () {
 .assets-page .asset-modal .out-qty-error { flex: none; color: var(--wms-danger); font-size: 12px; white-space: nowrap; }
 .assets-page .asset-modal .out-hint { margin: 10px 0 0; }
 .assets-page .out-foot-sum { margin-right: auto; }
+
+/* ===== 与「单据」页同款外壳：表格满宽贴边、吸顶表头、整页高度内滚动 ===== */
+.assets-page .card-body.tight.scroll { max-height: calc(100vh - 520px); min-height: 200px; overflow: auto; }
+.assets-page .card-body.tight.scroll > table { min-width: max-content; }
+/* 展开区子表不参与吸顶，避免与主表表头叠在一起 */
+.assets-page .card-body.tight.scroll .asset-subtable thead th { position: static; }
 
 /* ===== 资产管理各子页共用表格语言：与卡片列表一致的白底表头、清晰分隔、整行悬停 ===== */
 .assets-page .asset-common-table { table-layout: fixed; width: 100%; }

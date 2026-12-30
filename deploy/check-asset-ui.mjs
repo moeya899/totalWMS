@@ -30,7 +30,7 @@ check('服务端：盘点确认按差异写 stocktake_gain / stocktake_loss 并�
 check('服务端：SN 选填、可改、不唯一（无 snRule/唯一校验）', !/function snRule|snRule\(/.test(srv) && !/SN「.*」已被/.test(srv) && /cleanText\(raw, 200\)/.test(srv))
 check('桌面端：四维可编辑、保管人/数量展示、入库单多行建卡、出库原因选择、盘点页', read('src/core/assetDicts.js').includes("['销售', '领用', '报废', '退供', '其他']") && d.includes('ASSET_OUT_REASONS') && d.includes('ASSET_PERF_UI') && d.includes('保管人') && d.includes('新建资产入库单') && d.includes('添加一行资产') && d.includes('确认出库') && d.includes('确认盘点') && d.includes("route === 'assets-stocktakes'"))
 check('桌面端：不再存在新建卡片/状态转换/旧入库收回入口', !/submitNewAsset|submitDoc|openDoc_\(|新建资产卡片|新建资产状态转换单|状态转换<\/button>/.test(d))
-check('移动端：v2 卡片/入库/出库/收回/盘点与四维编辑', m.includes('保管人') && m.includes('新建资产入库单') && m.includes('确认出库') && m.includes('收回资产') && m.includes('确认盘点') && m.includes('PERF_KEYS'))
+check('移动端：v2 卡片/入库/出库/收回与四维编辑；盘点只在电脑端，手机端不再提供盘点入口', m.includes('保管人') && m.includes('新建资产入库单') && m.includes('确认出库') && m.includes('收回资产') && m.includes('PERF_KEYS') && !m.includes('确认盘点') && !/tab === 'stocktakes'/.test(m) && !/openStocktake|saveAssetStocktake|confirmAssetStocktake/.test(m))
 check('移动端：不再调用旧 createAsset / 旧状态转换', !/api\.createAsset\(/.test(m) && !/ZCZT/.test(m))
 check('图片压缩：商品与资产仍共用 100KB 上限、WebP 优先回退 JPEG', /export const PHOTO_TARGET_BYTES = 100 \* 1024/.test(core) && /canvasToBlob\(canvas, 'image\/webp', 0\.8\)/.test(core) && /ASSET_PHOTO_MAX_BYTES = 100 \* 1024/.test(srv) && /compressAssetPhoto\(file\)/.test(d) && /compressAssetPhoto\(file\)/.test(m))
 check('履历：桌面与手机均按时间倒序，最新改动在上', /toEpochMillis\(y\.at\) - toEpochMillis\(x\.at\)/.test(d) && /return out\.sort\(\(x, y\) => toEpochMillis\(y\.at\) - toEpochMillis\(x\.at\)\)/.test(d))

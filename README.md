@@ -2,7 +2,7 @@
 
 面向小型仓储团队的开源仓储管理系统：**Vue 3 + Vite 前端、Node.js 单体后端、PostgreSQL 数据库**，一个进程同时提供 API 与构建后的静态页面，可直接部署在 Nginx + HTTPS 之后。仓库同时提供桌面浏览器与移动端 Web 界面，并配套一个独立的 Android WebView 壳工程（见文末）。
 
-> 当前版本：`1.0.78`（以 `package.json` 为准）。采用 [MIT License](./LICENSE)。
+> 当前版本：`1.0.79`（以 `package.json` 为准）。采用 [MIT License](./LICENSE)。
 
 ## 部署方式速览
 
@@ -389,7 +389,7 @@ export JAVA_HOME="/path/to/jdk-17"
 export ANDROID_SDK_ROOT="/path/to/android-sdk"
 # 可选：export ANDROID_BUILD_TOOLS_VERSION=37.0.0 ANDROID_PLATFORM=android-36
 # 可选：export WMS_SIGN_DIR="$HOME/.wms-signing" WMS_KS="$WMS_SIGN_DIR/wms-cloud.keystore" WMS_KS_ALIAS=wms-cloud
-# 可选：export WMS_VERSION_CODE=9 WMS_VERSION_NAME=1.0.76   # 不设则用 build.sh 默认值
+# 可选：export WMS_VERSION_CODE=11 WMS_VERSION_NAME=1.0.79   # 不设则用 build.sh 默认值（默认已与网页版本一致）
 bash build.sh
 ```
 
@@ -399,8 +399,10 @@ bash build.sh
 
 ```bash
 # 产物名以 build.sh 实际输出为准：dist/VIRTUOSA_-手机端-v<版本>.apk
-adb install -r "dist/VIRTUOSA_-手机端-v1.0.76.apk"
+adb install -r "dist/VIRTUOSA_-手机端-v1.0.79.apk"
 ```
+
+**让用户从服务器下载**：网页左下角侧栏有「安卓版下载」入口，指向 `/downloads/VIRTUOSA_-手机端-v<版本>.apk`。把构建好的 APK 放进网页仓库的 `public/downloads/` 即可（`deploy/upload.ps1` 会自动从同级 `warehouse-cloud-android/dist/` 拷进去），构建后随 `dist/` 一起发布，nginx 直接托管，无需额外配置。`*.apk` 已在 `.gitignore` 中，不会入库。
 
 安装后在应用内登录你的站点。壳版本号只影响 WebView 缓存入口；站点内容更新无需重装 APK 即可通过 Web 发布生效。应用仅允许访问配置的 HTTPS 主机，不启用明文流量；导出文件保存在系统下载目录，拣货离线状态只保存在应用私有目录。
 

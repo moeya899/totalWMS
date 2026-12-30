@@ -39,6 +39,19 @@ try {
     & npm run check:all
     if ($LASTEXITCODE -ne 0) { Fail '自检未通过，已停止（不会上传）' }
   }
+  Step '1b/4 准备安卓 APK（放进 public/downloads/，随构建进 dist，供网页左下角下载）'
+  $apkDir = Join-Path (Split-Path $Repo -Parent) 'warehouse-cloud-android\dist'
+  $apkName = 'VIRTUOSA_-手机端-v' + (Get-Content (Join-Path $Repo 'package.json') -Raw | ConvertFrom-Json).version + '.apk'
+  $apkSrc = Join-Path $apkDir $apkName
+  $apkDstDir = Join-Path $Repo 'public\downloads'
+  if (Test-Path $apkSrc) {
+    New-Item -ItemType Directory -Force -Path $apkDstDir | Out-Null
+    Copy-Item -LiteralPath $apkSrc -Destination (Join-Path $apkDstDir $apkName) -Force
+    Write-Host "已放入 $apkName"
+  } else {
+    Write-Host "未找到 $apkSrc —— 跳过（网页「安卓版下载」入口会 404，部署前请先构建安卓壳）"
+  }
+
   Step '2/4 构建 npm run build'
   & npm run build
   if ($LASTEXITCODE -ne 0) { Fail '构建失败，已停止（不会上传）' }

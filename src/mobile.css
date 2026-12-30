@@ -532,3 +532,9 @@ button, input, select, textarea { font: inherit; font-size: 16px; color: var(--t
 
 /* 拖动排序进行中：禁止长按选中文字 / 系统菜单，避免触屏拖拽被打断 */
 body.drag-sorting, body.drag-sorting * { -webkit-user-select: none !important; -moz-user-select: none !important; -ms-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; }
+
+/* 「我的」页：退出登录贴底（内容不足一屏时也停在最下面）；不支持 :has() 的旧内核自动退化为内容末尾 */
+.m-page:has(> .m-mine) { display: flex; flex-direction: column; }
+.m-mine { flex: 1; display: flex; flex-direction: column; }
+/* 各主题对 .m-btn.wide（含 html[data-theme] .m-shell .m-btn.wide）设了 margin-top，这里提高优先级压过它们才能真正贴底 */
+.m-mine-logout, .m-mine .m-btn.m-mine-logout, html[data-theme] .m-shell .m-mine .m-btn.m-mine-logout { margin-top: auto; }

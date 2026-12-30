@@ -208,6 +208,13 @@ html[data-theme] body .shell .side-foot-copy {
   color: var(--wms-text-3);
   font-size: 11.5px;
 }
+html[data-theme] body .shell .apk-dl {
+  border-color: var(--wms-border);
+  background: var(--wms-surface-2);
+  color: var(--wms-text-2);
+}
+html[data-theme] body .shell .apk-dl:hover { border-color: var(--wms-accent); color: var(--wms-accent); }
+html[data-theme] body .shell .apk-dl-icon { color: #3ddc84; }
 html[data-theme] body .shell.sidebar-collapsed > .sidebar .brand { padding: 16px 0 10px; gap: 8px; }
 html[data-theme] body .shell.sidebar-collapsed > .sidebar .logo { width: 34px; height: 34px; flex-basis: 34px; border-radius: 8px; }
 html[data-theme] body .shell.sidebar-collapsed > .sidebar nav { padding: 12px 8px 8px; }

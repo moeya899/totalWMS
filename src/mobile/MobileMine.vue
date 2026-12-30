@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { state, actions } from '../stores/useApp'
 import { businessDateKey } from '../core/time.js'
 import MobileThanks from './MobileThanks.vue'
-import logoUrl from '../assets/logo-mark.png'
 
 const roleText = computed(() => state.user?.role === 'admin' ? '管理员' : '观察者')
 const periodText = computed(() => state.period ? `第 ${state.period.seq} 期` : '无激活期间')
@@ -17,15 +16,7 @@ const showThanks = ref(false)
 </script>
 
 <template>
-  <div>
-    <div class="m-card m-mine-brand">
-      <img :src="logoUrl" alt="" />
-      <div>
-        <h3>VIRTUOSA<span class="brand-underscore">_</span></h3>
-        <div class="sub">仓储云 · 让每一件库存都清晰有序</div>
-      </div>
-    </div>
-
+  <div class="m-mine">
     <div class="m-sec-title">账号</div>
     <div class="m-card">
       <dl class="m-kv">
@@ -50,7 +41,7 @@ const showThanks = ref(false)
     <div class="m-sec-title">关于</div>
     <button class="m-btn wide" @click="showThanks = true">感谢</button>
 
-    <button class="m-btn danger wide" style="margin-top:22px" @click="actions.confirmLogout()">退出登录</button>
+    <button class="m-btn danger wide m-mine-logout" @click="actions.confirmLogout()">退出登录</button>
 
     <MobileThanks v-if="showThanks" @close="showThanks = false" />
   </div>

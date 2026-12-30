@@ -1627,7 +1627,19 @@ check('启动：初始化带超时兜底，任何失败都不会停在加载转�
   /if \(epoch === initEpoch && !state\.ready\) state\.ready = true/.test(appStore) &&
   /notify\('error', e\.message\)[\s\S]{0,160}state\.ready = true/.test(appStore))
 
-// 9. 部署文件齐备
+// 9. 安卓壳默认版本必须与网页版本一致（同级存在安卓仓库时才校验；缺失只跳过）
+const androidBuild = path.join(ROOT, '..', 'warehouse-cloud-android', 'build.sh')
+if (fs.existsSync(androidBuild)) {
+  const sh = fs.readFileSync(androidBuild, 'utf8')
+  const m = sh.match(/VERSION_NAME="\$\{WMS_VERSION_NAME:-([^}"]+)\}"/)
+  const pkgVersion = JSON.parse(read('package.json')).version
+  check('安卓壳默认版本与网页版本一致', !!m && m[1] === pkgVersion,
+    m ? `build.sh 默认 ${m[1]}，package.json ${pkgVersion}` : '未找到 VERSION_NAME 默认值')
+} else {
+  console.log('  SKIP  安卓壳默认版本与网页版本一致 — 未找到同级 warehouse-cloud-android')
+}
+
+// 10. 部署文件齐备
 for (const f of ['README.md', 'LICENSE', '.gitignore', 'deploy/nginx.conf', 'deploy/wms.service', 'deploy/backup.sh']) {
   check('部署文件存在 ' + path.basename(f), fs.existsSync(path.join(ROOT, f)))
 }

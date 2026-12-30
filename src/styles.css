@@ -30,6 +30,11 @@ code { background: var(--gray-soft); padding: 1px 5px; border-radius: 4px; font-
 .role-chip { display: inline-block; padding: 4px 9px; border-radius: 3px; font-size: 12px; margin-bottom: 8px; }
 .role-chip.admin { background: #eee0cc; color: #7a5533; }
 .role-chip.viewer { background: var(--gray-soft); color: #6f5d4e; }
+.apk-dl { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 12px; text-decoration: none; }
+.apk-dl:hover { color: var(--text); border-color: var(--accent); }
+.apk-dl-icon { width: 18px; height: 18px; flex: 0 0 18px; color: #3ddc84; }
+.shell.sidebar-collapsed .apk-dl { justify-content: center; padding: 7px 0; }
+.shell.sidebar-collapsed .apk-dl-text { display: none; }
 
 .main { flex: 1; min-width: 0; }
 .topbar { height: 60px; background: var(--surface); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; padding: 0 24px; gap: 16px; }

@@ -18,6 +18,9 @@ const loginRhythm = [8, 12, 18, 26, 36, 46, 58, 44, 30, 20, 14, 22, 34, 50, 66, 
 const icpNumber = import.meta.env.VITE_ICP_NUMBER || ''
 const mpsRecord = import.meta.env.VITE_MPS_RECORD || ''
 const mpsCode = import.meta.env.VITE_MPS_CODE || ''
+// 版本号来自 package.json（vite.config.js 注入），与网页端同源，不单独维护
+const APP_VERSION = typeof __APP_VERSION__ === 'undefined' ? '' : __APP_VERSION__
+const appVersion = APP_VERSION ? `v${APP_VERSION}` : ''
 
 // 五个页面：告警速览 / 查库存与流水 / 单据 / 资产管理（卡片、单据、分类与照片） / 账号与期间。
 // 盘点、合并拣货、期间、基础资料、账号日志不进移动版——电脑上照旧完整可用。
@@ -262,6 +265,7 @@ async function submitLock () {
       <div class="m-header-brand">
         <img :src="logoUrl" alt="" />
         <span class="m-wordmark">VIRTUOSA<span>_</span></span>
+        <span v-if="appVersion" class="m-header-chip">{{ appVersion }}</span>
       </div>
       <div class="m-header-right">
         <button type="button" class="m-appearance-btn" :aria-label="colorMode === 'light' ? '外观：当前浅色模式，切换到深色模式' : '外观：当前深色模式，切换到浅色模式'" @click="toggleColorMode">
@@ -269,7 +273,6 @@ async function submitLock () {
           <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
           <span>{{ colorMode === 'light' ? '浅色' : '深色' }}</span>
         </button>
-        <span class="m-header-chip">{{ state.period ? `第 ${state.period.seq} 期` : '仓储云' }}</span>
       </div>
     </header>
     <main class="m-page"><KeepAlive :max="5"><component :is="currentView" /></KeepAlive></main>
