@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#5e7a45" />
+    <title>VIRTUOSA · 面向小型企业的轻量化仓储系统</title>
+    <meta name="description" content="VIRTUOSA：面向小型企业的轻量化仓储系统，现已开源。" />
+    <style>
+      :root {
+        --bg: #faf6f1; --surface: #fffdfb; --line: #e9e0d4; --text: #3a2a22; --muted: #6f5f52;
+        --primary: #5e7a45; --primary-soft: #eef1e6; --gold: #d4a373; --amber: #8a5a1f; --amber-soft: #f9efe2;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: auto; }
+      body {
+        margin: 0; background: var(--bg); color: var(--text); line-height: 1.75;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+      }
+      img { display: block; width: 100%; height: auto; }
+      a { color: var(--primary); }
+      .wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+      header.top {
+        position: sticky; top: 0; z-index: 10; background: rgba(250,246,241,.94);
+        border-bottom: 1px solid var(--line);
+      }
+      .top-inner { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+      .brand { font-weight: 700; letter-spacing: .22em; font-size: 15px; color: var(--text); text-decoration: none; }
+      .top-nav { display: flex; gap: 20px; font-size: 13px; }
+      .top-nav a { color: var(--muted); text-decoration: none; }
+      .top-nav a:hover { color: var(--primary); }
+
+      .hero { padding: 72px 0 56px; }
+      .hero h1 { margin: 0; font-size: 56px; letter-spacing: .16em; font-weight: 700; }
+      .hero .tagline { margin: 14px 0 6px; font-size: 22px; color: var(--text); }
+      .hero .sub { margin: 0 0 28px; font-size: 15px; color: var(--muted); }
+      .hero-figure { margin: 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+      .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 28px; }
+      .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+      .stat b { display: block; font-size: 26px; letter-spacing: .02em; }
+      .stat span { font-size: 13px; color: var(--muted); }
+
+      section.feature { padding: 64px 0; border-top: 1px solid var(--line); }
+      .feature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+      .feature.reverse .feature-grid { direction: rtl; }
+      .feature.reverse .feature-text { direction: ltr; }
+      .feature-no { font-size: 13px; letter-spacing: .2em; color: var(--gold); font-weight: 700; }
+      .feature h2 { margin: 8px 0 12px; font-size: 28px; line-height: 1.35; }
+      .feature p { margin: 0 0 14px; font-size: 15px; color: var(--muted); }
+      .feature ul { margin: 0; padding-left: 18px; font-size: 14px; color: var(--text); }
+      .feature li { margin-bottom: 6px; }
+      .feature-figure { margin: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+
+      section.specs { padding: 64px 0; border-top: 1px solid var(--line); }
+      .specs h2 { margin: 0 0 20px; font-size: 26px; }
+      table.spec { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+      table.spec th, table.spec td { text-align: left; padding: 14px 18px; border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: top; }
+      table.spec th { width: 220px; color: var(--muted); font-weight: 600; background: #f6f1e9; }
+      table.spec tr:last-child th, table.spec tr:last-child td { border-bottom: none; }
+
+      footer { padding: 40px 0 56px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+      footer p { margin: 0 0 6px; }
+      .back { display: inline-block; margin-bottom: 18px; font-size: 13px; }
+
+      @media (max-width: 860px) {
+        .hero h1 { font-size: 36px; }
+        .hero .tagline { font-size: 18px; }
+        .stats { grid-template-columns: repeat(2, 1fr); }
+        .feature-grid { grid-template-columns: 1fr; gap: 24px; }
+        .feature.reverse .feature-grid { direction: ltr; }
+        .top-nav { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap top-inner">
+        <a class="brand" href="#top">VIRTUOSA</a>
+        <nav class="top-nav">
+          <a href="#f01">单据</a>
+          <a href="#f03">拣货</a>
+          <a href="#f04">盘点</a>
+          <a href="#f09">手机端</a>
+          <a href="#f10">备份</a>
+          <a href="#specs">规格</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="wrap">
+          <h1>VIRTUOSA</h1>
+          <p class="tagline">面向小型企业的轻量化仓储系统</p>
+          <p class="sub">把入库、出货、盘点、期间和资产装进一套系统里。现已开源。</p>
+          <figure class="hero-figure">
+            <img src="/showcase/hero.jpg" alt="VIRTUOSA 仓库场景示意图" />
+          </figure>
+          <div class="stats">
+            <div class="stat"><b>6 种</b><span>业务单据，一条状态机</span></div>
+            <div class="stat"><b>3 个</b><span>库存池分账，可支配量可算</span></div>
+            <div class="stat"><b>45 天</b><span>服务器备份自动留存</span></div>
+            <div class="stat"><b>300+</b><span>项自检断言随版本运行</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="feature" id="f01">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">01</div>
+            <h2>单据驱动，全流程留痕</h2>
+            <p>入库、出货、调货、转换、盘点、调整六种单据，每一张都走「草稿 → 已确认 → 悬置 → 作废」状态机。确认即写流水，作废即冲回。</p>
+            <ul>
+              <li>草稿可反复编辑，每次保存都能对比本次与上一次的改动</li>
+              <li>作废与悬置都留冲回流水，账永远能对上</li>
+              <li>单号在任意页面可点，弹出只读详情</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/01-documents.jpg" alt="单据与印章示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="feature reverse" id="f02">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">02</div>
+            <h2>三池库存，可支配量一目了然</h2>
+            <p>待入库、可用、已分配三个池分开记账。可支配量 = 可用库存 + 待入库数量，缺货判断不再靠猜。</p>
+            <ul>
+              <li>数量全程按 ×10000 整数存储，没有小数漂移</li>
+              <li>流水只追加，余额是流水的物化结果</li>
+              <li>库存查询支持净额口径，作废与编辑产生的流水可一键排除</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/02-three-pools.jpg" alt="三个货箱示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="feature" id="f03">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">03</div>
+            <h2>合并拣货，一张单拣完一批货</h2>
+            <p>把多张出货单合并成一张拣货单，按商品类别顺序排列，支持批量加入、手动调序、导出拣货图片。</p>
+            <ul>
+              <li>数量按上下两行显示，备注只显示一次</li>
+              <li>表头按语义折行，长商品名不再被截断</li>
+              <li>右侧合计列可隐藏，打印更干净</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/03-picking.jpg" alt="拣货推车示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="feature reverse" id="f04">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">04</div>
+            <h2>盘点工作台，库位硬冻结</h2>
+            <p>给库位建了盘点单，该库位立即冻结，任何单据都写不进去；盘点确认后自动生成调整单。</p>
+            <ul>
+              <li>期初在开期那一刻一次性冻结，之后永不改写</li>
+              <li>关期前逐库位自检，缺一张盘点单都关不了期</li>
+              <li>冻结后仍有业务流水会逐单点名，不会糊过去</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/04-stocktake.jpg" alt="货架盘点示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="feature" id="f05">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">05</div>
+            <h2>期间管理，同一时刻只有一个激活期间</h2>
+            <p>业务按期间归档，开期、关期、转期都有自检；上一期间的单据不会混进这一期。</p>
+            <ul>
+              <li>关期前检查未确认单据与待入库、待出库余额</li>
+              <li>悬置单据可转期，不会卡住关期</li>
+              <li>期初、锚定、调整三张表各守一段口径</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/05-period.jpg" alt="账本与印章示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="feature reverse" id="f06">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">06</div>
+            <h2>库存监控与负库存预警</h2>
+            <p>给商品设最低库存量，低于阈值就在顶栏亮角标；允许负库存的小公司也能一眼看到哪几行是负的。</p>
+            <ul>
+              <li>工作台、监控页、每日报告口径一致，不会各说各话</li>
+              <li>点角标直接跳到明细，不用自己翻</li>
+              <li>确认单据前先弹负库存确认，避免误操作</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/06-monitor.jpg" alt="空货位与警示灯示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="feature" id="f07">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">07</div>
+            <h2>每日报告，一键出图</h2>
+            <p>按司机、按客户分组的出货详情，三段等宽排版，画布自适应宽度，导出即是一张可以直接发群的图片。</p>
+            <ul>
+              <li>报告只读，不改任何数据</li>
+              <li>表头带月日，跨月也不误读</li>
+              <li>商品名字号统一，长名字不挤表头</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/07-daily-report.jpg" alt="报告单与手机示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="feature reverse" id="f08">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">08</div>
+            <h2>资产管理，三态加账外</h2>
+            <p>在库、损坏、维修三种状态，外加「账外」标记；三张单据驱动状态流转，每一步都写履历。</p>
+            <ul>
+              <li>作废按快照回滚，不留半截数据</li>
+              <li>外观、功能、检验、配件四维随单据记录</li>
+              <li>资产卡片、分类、编号规则可自己维护</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/08-assets.jpg" alt="液压车与资产箱示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="feature" id="f09">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">09</div>
+            <h2>手机端，仓库现场就能用</h2>
+            <p>告警速览、查库存与流水、单据确认、账号与期间，四个页签；设备自动分流，电脑和手机各用各的界面。</p>
+            <ul>
+              <li>与桌面端共用同一套业务规则，不存在两套实现漂移</li>
+              <li>会话到期只锁屏不卸载，续登后表单原样保留</li>
+              <li>返回键先回上一个页签，不会直接退出</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/09-mobile.jpg" alt="手机与货箱示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="feature reverse" id="f10">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">10</div>
+            <h2>备份与恢复，验证过才算数</h2>
+            <p>每天首次登录自动备份一次，服务器保留 45 天；恢复前强制做全量校验，恢复后自动补齐表结构。</p>
+            <ul>
+              <li>恢复前先留一份安全备份，出问题能原样退回去</li>
+              <li>恢复会清空所有会话，旧口令随备份回到时点</li>
+              <li>备份可一键存到本机，位置自己挑</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/10-backup.jpg" alt="档案柜与移动硬盘示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="feature" id="f11">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">11</div>
+            <h2>账号与权限，组别决定你能看到什么</h2>
+            <p>权限组分管理员与观察者：管理员全权限，观察者只读。组别分 tier1 与 tier2：tier1 进完整系统，tier2 只进中转页。</p>
+            <ul>
+              <li>初始口令必须改，密码只存 PBKDF2 哈希</li>
+              <li>连续输错即锁定，来源限速防爆破</li>
+              <li>越权访问一律回 404，不告诉对方「这里有东西」</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/11-accounts.jpg" alt="钥匙、门禁卡与挂锁示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="feature reverse" id="f12">
+        <div class="wrap feature-grid">
+          <div class="feature-text">
+            <div class="feature-no">12</div>
+            <h2>工程底子，事务与自检</h2>
+            <p>写路径统一「事务 + 行锁 + 事务级 advisory 锁」，业务 SQL 全参数化，前端没有注入面。</p>
+            <ul>
+              <li>启动时校验 DDL 与真实表结构，不一致直接拒绝启动</li>
+              <li>300+ 项静态与行为自检随版本运行，任一失败即停止发布</li>
+              <li>内部异常只进日志，不把表名、约束名回给客户端</li>
+            </ul>
+          </div>
+          <figure class="feature-figure"><img src="/showcase/12-engineering.jpg" alt="机柜与模块示意图" loading="lazy" /></figure>
+        </div>
+      </section>
+
+      <section class="specs" id="specs">
+        <div class="wrap">
+          <h2>规格</h2>
+          <table class="spec">
+            <tbody>
+              <tr><th>系统名称</th><td>VIRTUOSA · 面向小型企业的轻量化仓储系统</td></tr>
+              <tr><th>业务单据</th><td>入库、出货、调货、转换、盘点、调整（状态：草稿 / 已确认 / 悬置 / 作废）</td></tr>
+              <tr><th>库存口径</th><td>待入库、可用、已分配三池分账；可支配量 = 可用库存 + 待入库数量</td></tr>
+              <tr><th>账号体系</th><td>权限组（管理员 / 观察者）× 组别（tier1 / tier2）</td></tr>
+              <tr><th>技术栈</th><td>PostgreSQL · Node.js · Vue 3 · Vite，单端口部署，Nginx 反向代理 + HTTPS</td></tr>
+              <tr><th>终端</th><td>桌面端完整功能；手机端提供告警、查询与单据确认</td></tr>
+              <tr><th>数据安全</th><td>每日首登自动备份，服务器留存 45 天；恢复前全量校验</td></tr>
+              <tr><th>开源状态</th><td>现已开源</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <a class="back" href="/portal.html">← 返回项目导航</a>
+        <p>VIRTUOSA · 面向小型企业的轻量化仓储系统 · 现已开源</p>
+        <p>本页配图为 AI 生成的示意图，非系统实际界面截图。</p>
+      </div>
+    </footer>
+
+    <script src="/showcase-page.js"></script>
+  </body>
+</html>

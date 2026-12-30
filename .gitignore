@@ -1,0 +1,85 @@
+# ===== 依赖与包管理缓存 =====
+node_modules/
+.npm/
+.pnpm-store/
+.yarn/
+.cache/
+.vite/
+.parcel-cache/
+.eslintcache
+coverage/
+
+# ===== 构建与发布产物（可由 npm run build 重建）=====
+dist/
+build/
+release-artifacts/
+*.tar.gz
+*.tgz
+*.sha256
+
+# ===== 环境文件、密钥与签名材料 =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+secrets/
+
+# ===== 本地日志与运行时数据 =====
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+logs/
+backups/
+backup/
+*.dump
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+
+# ===== 本地工作数据、演示资料与截图 =====
+.workbuddy/
+demo/
+demo-assets/
+demo-assets-*/
+demo-assets*/
+docs/screenshots/
+docs/内部/
+
+# ===== IDE、编辑器与操作系统临时文件 =====
+.vscode/
+.idea/
+.fleet/
+*.iml
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 内部评审记录与真实界面截图（不入库、不随仓库发布）=====
+# docs/ 下的代码审查报告与真实系统截图含真实姓名、手机号与业务数据，
+# 属于内部资料，整目录排除；需要保留的公开规范请放在 spec/。
+docs/
+
+# ===== 本地保留的旧版本库（重新初始化 git 前的历史备份）=====
+.git.bak*/
+
+# ===== 部署方自选内容页（tier2 中转页的落地内容，不入库）=====
+# 这些页面随部署上传（deploy/upload.ps1 打包的是工作目录，不看 .gitignore），
+# 但属于部署方自己的内容，不随开源仓库分发。
+# server/http-guard.js 与 deploy/nginx.conf 保留了它们的登录门禁条目，缺文件时只是 404。
+public/j10.html
+public/j10-page.js
+public/hoshi.html
+public/hoshi-page.js
+public/photo.html
+public/photo-page.js

@@ -1,0 +1,176 @@
+/* ==========================================================================
+   VIRTUOSA_ · The Art of Order — desktop sign-in identity
+   Loaded last, scoped to .login-page only. Dark (default) is a midnight concert
+   stage; light is luminous lavender score paper. A minimal aurora note mark,
+   one two-part maxim, and a living rhythm signature replace all old copy.
+   Authentication DOM (ids, labels, validation, submit) is untouched.
+   ========================================================================== */
+
+/* ---------- Midnight stage (default dark) ---------- */
+.center-page.login-page {
+  position: relative; isolation: isolate; overflow: hidden; color: #f8f5ff; background-color: #070b1a;
+  background-image:
+    radial-gradient(ellipse 48% 76% at 3% 100%, rgba(34, 211, 238, .23) 0%, rgba(34, 211, 238, 0) 70%),
+    radial-gradient(ellipse 50% 84% at 91% 0%, rgba(99, 102, 241, .43) 0%, rgba(99, 102, 241, 0) 71%),
+    radial-gradient(ellipse 44% 70% at 101% 100%, rgba(236, 72, 153, .32) 0%, rgba(236, 72, 153, 0) 72%),
+    radial-gradient(ellipse 32% 42% at 48% 34%, rgba(56, 189, 248, .09) 0%, rgba(56, 189, 248, 0) 74%),
+    linear-gradient(128deg, #070b19 0%, #0d1530 41%, #191541 76%, #261335 100%);
+  background-repeat: no-repeat; background-position: center; background-size: auto;
+}
+.center-page.login-page::before {
+  opacity: .25; mix-blend-mode: soft-light;
+  background-image: radial-gradient(rgba(255, 255, 255, .7) .55px, transparent .9px);
+}
+.center-page.login-page::after {
+  background: linear-gradient(90deg, rgba(5, 10, 24, .02) 0%, rgba(7, 11, 28, .08) 48%, rgba(5, 10, 24, .24) 100%);
+}
+.login-page .auth-stage { position: relative; z-index: 1; }
+.login-page .auth-hero { position: relative; isolation: isolate; }
+/* 五线谱余韵：从标题后方流向节奏条，极细低对比，不压过正文。 */
+.login-page .auth-hero::before {
+  content: ""; position: absolute; z-index: -1; left: -18%; bottom: -2%; width: 118%; height: 244px; pointer-events: none;
+  opacity: .7; transform: rotate(-7deg); transform-origin: left center;
+  background: repeating-linear-gradient(180deg, transparent 0 19px, rgba(125, 211, 252, .17) 19px 20px, transparent 20px 38px);
+  -webkit-mask-image: radial-gradient(ellipse 72% 88% at 42% 52%, #000 16%, transparent 77%);
+  mask-image: radial-gradient(ellipse 72% 88% at 42% 52%, #000 16%, transparent 77%);
+}
+.login-page .auth-brandline { margin-bottom: clamp(42px, 8vh, 92px); }
+.login-page .auth-brandline img[role="button"] {
+  width: 46px; height: 46px; border-radius: 14px;
+  box-shadow: 0 10px 28px -9px rgba(82, 180, 255, .82), 0 0 30px -12px rgba(181, 154, 255, .72);
+}
+.login-page .auth-brandline img[role="button"]:hover { box-shadow: 0 12px 32px -9px rgba(103, 200, 255, .92), 0 0 34px -10px rgba(214, 167, 255, .78); }
+.login-page .auth-brandline .brand-word { color: #faf7ff; font-size: 18px; font-weight: 600; letter-spacing: -.012em; }
+.login-page .auth-brandline .brand-underscore { color: #8edfff; }
+.login-page .auth-eyebrow {
+  gap: 12px; color: #a5ddff; font-size: 11.5px; font-weight: 600; line-height: 18px; letter-spacing: .18em; text-transform: uppercase;
+}
+.login-page .auth-eyebrow::before {
+  content: ""; width: 30px; height: 2px; border-radius: 999px;
+  background: linear-gradient(90deg, #67e8f9 0%, #8b9cff 55%, #f0a6d8 100%); box-shadow: 0 0 12px rgba(103, 232, 249, .5);
+}
+.login-page .auth-copy h1 {
+  margin: 24px 0 0; max-width: 820px; color: #faf7ff; font-family: var(--font-sans); font-size: clamp(64px, 6.8vw, 104px); font-weight: 600;
+  line-height: 1.08; letter-spacing: -.048em; text-shadow: 0 8px 40px rgba(2, 6, 23, .55);
+}
+.login-page .auth-copy h1 .cn-line { display: block; color: #faf7ff; }
+.login-page .auth-copy h1 em {
+  display: block; margin-top: 5px; font-style: normal; font-weight: 600; letter-spacing: -.048em;
+  color: #c4b5ff; background: linear-gradient(100deg, #9be7ff 0%, #9eb9ff 36%, #d0a6ff 68%, #ffa8d7 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 8px 26px rgba(125, 118, 255, .20));
+}
+/* 声音签名：29 根胶囊条组成一次呼吸般的波形，从青蓝流向玫粉。 */
+.login-page .auth-rhythm {
+  display: flex; align-items: center; gap: 6px; height: 68px; margin-top: 34px; width: max-content; max-width: 100%; pointer-events: none;
+}
+.login-page .auth-rhythm span {
+  display: block; flex: 0 0 auto; width: 3px; height: var(--h); border-radius: 999px; opacity: .8;
+  background: linear-gradient(180deg, #67e8f9 0%, #78b8ff 38%, #a78bfa 72%, #ff9dce 100%);
+  box-shadow: 0 0 13px rgba(124, 156, 255, .24); transform-origin: center;
+  animation: virtuosa-login-rhythm 4.2s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -.14s);
+}
+@keyframes virtuosa-login-rhythm {
+  0% { transform: scaleY(.66); opacity: .56; }
+  100% { transform: scaleY(1); opacity: .94; }
+}
+.login-page .auth-panel {
+  color: #f8f5ff; background: linear-gradient(155deg, rgba(20, 29, 62, .92) 0%, rgba(11, 18, 43, .96) 100%);
+  border: 1px solid rgba(154, 177, 255, .32); border-radius: 40px;
+  box-shadow: 0 46px 104px -30px rgba(0, 0, 0, .88), 0 0 72px -32px rgba(124, 140, 255, .58), inset 0 1px 0 rgba(255, 255, 255, .11);
+  backdrop-filter: blur(26px) saturate(130%); -webkit-backdrop-filter: blur(26px) saturate(130%);
+}
+.login-page .auth-panel::after {
+  background: radial-gradient(circle, rgba(125, 211, 252, .30) 0%, rgba(139, 128, 255, .34) 34%, rgba(244, 114, 182, .20) 58%, transparent 72%); filter: blur(12px);
+}
+.login-page .auth-kicker { display: inline-flex; align-items: center; gap: 8px; color: #9bdcff; font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: .18em; text-transform: uppercase; }
+.login-page .auth-kicker::before { width: 6px; height: 6px; background: #67e8f9; box-shadow: 0 0 0 3px rgba(103, 232, 249, .14), 0 0 12px rgba(103, 232, 249, .8); }
+.login-page .auth-panel h2 { color: #ffffff; font-size: 38px; font-weight: 600; letter-spacing: -.034em; }
+.login-page .auth-panel .auth-sub { color: #b9cce8; font-size: 14px; letter-spacing: .01em; }
+.login-page .auth-panel .field label { color: #d1def2; font-weight: 500; }
+.login-page .auth-panel .field input {
+  border: 1px solid #334d79; background: rgba(6, 15, 34, .86); color: #ffffff; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .34);
+}
+.login-page .auth-panel .field input::placeholder { color: #90a7c8; }
+.login-page .auth-panel .field input:hover { border-color: #4a70a7; background: rgba(9, 21, 44, .96); }
+.login-page .auth-panel .field input:focus { border-color: #7cdbff; background: #09182f; box-shadow: 0 0 0 3px rgba(103, 205, 255, .22); }
+.login-page .auth-panel .remember-row { color: #b9cce8; }
+.login-page .auth-panel .remember-row input { accent-color: #7cdbff; }
+.login-page .auth-panel .btn-login {
+  border: 0; color: #071022; font-weight: 600;
+  background: linear-gradient(118deg, #7fe8ff 0%, #8fc4ff 34%, #b8a1ff 68%, #ffafd7 100%);
+  box-shadow: 0 15px 32px -14px rgba(124, 172, 255, .88), inset 0 1px 0 rgba(255, 255, 255, .42);
+}
+.login-page .auth-panel .btn-login:hover:not(:disabled) { color: #071022; background: linear-gradient(118deg, #9cefff 0%, #a8d4ff 34%, #ceb9ff 68%, #ffc0e0 100%); filter: brightness(1.03); box-shadow: 0 18px 36px -13px rgba(137, 180, 255, .96), inset 0 1px 0 rgba(255, 255, 255, .5); }
+.login-page .auth-panel .btn-login:active:not(:disabled) { color: #071022; background: linear-gradient(118deg, #70d7f2 0%, #82b6f5 34%, #a991f2 68%, #f39cca 100%); filter: none; }
+.login-page .auth-panel .btn-login:disabled { background: #253655; color: #8ea3c1; box-shadow: none; }
+.login-page .auth-panel .hint { color: #a9bfe0; }
+.login-page .auth-panel-foot { border-top: 1px solid rgba(153, 188, 247, .18); color: #a9bfe0; }
+.login-page .auth-panel-foot .version { color: #94aacb; }
+.login-page .auth-secure { color: #c3d4ea; }
+.login-page .auth-secure::before { background: #5eead4; box-shadow: 0 0 0 3px rgba(94, 234, 212, .14), 0 0 9px rgba(94, 234, 212, .5); }
+.login-page .icp { background: #060b18; color: #9db3d1; border-top: 1px solid #1b3050; }
+
+/* ---------- Luminous lilac score paper (light) ---------- */
+html[data-theme="light"] .center-page.login-page {
+  color: #17132f; background-color: #f3f0fb;
+  background-image:
+    radial-gradient(ellipse 48% 76% at 4% 102%, rgba(14, 165, 233, .34) 0%, rgba(14, 165, 233, 0) 70%),
+    radial-gradient(ellipse 50% 86% at 91% -2%, rgba(99, 102, 241, .36) 0%, rgba(99, 102, 241, 0) 72%),
+    radial-gradient(ellipse 45% 72% at 101% 100%, rgba(236, 72, 153, .26) 0%, rgba(236, 72, 153, 0) 72%),
+    radial-gradient(ellipse 34% 48% at 52% 28%, rgba(255, 255, 255, .76) 0%, rgba(255, 255, 255, 0) 74%),
+    linear-gradient(132deg, #f8f7ff 0%, #ebf2fe 43%, #f4ecfd 76%, #fbeef6 100%);
+}
+html[data-theme="light"] .center-page.login-page::before { opacity: .44; mix-blend-mode: multiply; background-image: radial-gradient(rgba(49, 46, 129, .24) .55px, transparent .9px); }
+html[data-theme="light"] .center-page.login-page::after { background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, .08) 48%, rgba(255, 246, 255, .20) 100%); }
+html[data-theme="light"] .login-page .auth-hero::before {
+  opacity: .8; background: repeating-linear-gradient(180deg, transparent 0 19px, rgba(67, 56, 202, .15) 19px 20px, transparent 20px 38px);
+}
+html[data-theme="light"] .login-page .auth-brandline img[role="button"] { box-shadow: 0 10px 26px -9px rgba(37, 99, 235, .58), 0 0 18px -9px rgba(124, 58, 237, .45); }
+html[data-theme="light"] .login-page .auth-brandline .brand-word { color: #17132f; }
+html[data-theme="light"] .login-page .auth-brandline .brand-underscore { color: #4338ca; }
+html[data-theme="light"] .login-page .auth-eyebrow { color: #3730a3; }
+html[data-theme="light"] .login-page .auth-eyebrow::before { background: linear-gradient(90deg, #0891b2 0%, #4f46e5 55%, #db2777 100%); box-shadow: 0 0 0 1px rgba(79, 70, 229, .08); }
+html[data-theme="light"] .login-page .auth-copy h1 { color: #17132f; text-shadow: none; }
+html[data-theme="light"] .login-page .auth-copy h1 .cn-line { color: #17132f; }
+html[data-theme="light"] .login-page .auth-copy h1 em {
+  color: #4338ca; background: linear-gradient(100deg, #075985 0%, #1d4ed8 34%, #5b21b6 68%, #be185d 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: none;
+}
+html[data-theme="light"] .login-page .auth-rhythm span {
+  background: linear-gradient(180deg, #0891b2 0%, #2563eb 38%, #7c3aed 72%, #db2777 100%); box-shadow: 0 3px 12px -5px rgba(79, 70, 229, .42);
+}
+html[data-theme="light"] .login-page .auth-panel {
+  color: #17132f; background: rgba(255, 255, 255, .87); border: 1px solid rgba(111, 101, 205, .32);
+  box-shadow: 0 38px 88px -28px rgba(55, 48, 163, .38), 0 10px 28px -16px rgba(124, 58, 237, .20), inset 0 1px 0 rgba(255, 255, 255, .96);
+}
+html[data-theme="light"] .login-page .auth-panel::after { background: radial-gradient(circle, rgba(56, 189, 248, .22) 0%, rgba(129, 140, 248, .22) 36%, rgba(244, 114, 182, .13) 58%, transparent 72%); }
+html[data-theme="light"] .login-page .auth-kicker { color: #4338ca; }
+html[data-theme="light"] .login-page .auth-kicker::before { background: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, .12); }
+html[data-theme="light"] .login-page .auth-panel h2 { color: #17132f; }
+html[data-theme="light"] .login-page .auth-panel .auth-sub { color: #47506b; }
+html[data-theme="light"] .login-page .auth-panel .field label { color: #283354; }
+html[data-theme="light"] .login-page .auth-panel .field input { background: #f5f7fe; border-color: #aab9de; color: #17132f; box-shadow: inset 0 1px 2px rgba(49, 46, 129, .06); }
+html[data-theme="light"] .login-page .auth-panel .field input::placeholder { color: #5f6d8d; }
+html[data-theme="light"] .login-page .auth-panel .field input:hover { border-color: #7c8fd0; background: #ffffff; }
+html[data-theme="light"] .login-page .auth-panel .field input:focus { border-color: #4338ca; background: #ffffff; box-shadow: 0 0 0 3px rgba(79, 70, 229, .17); }
+html[data-theme="light"] .login-page .auth-panel .remember-row { color: #334166; }
+html[data-theme="light"] .login-page .auth-panel .remember-row input { accent-color: #4f46e5; }
+html[data-theme="light"] .login-page .auth-panel .btn-login {
+  background: linear-gradient(118deg, #1d4ed8 0%, #4f46e5 52%, #7c3aed 100%); color: #ffffff; font-weight: 600;
+  box-shadow: 0 15px 30px -14px rgba(67, 56, 202, .72), inset 0 1px 0 rgba(255, 255, 255, .24);
+}
+html[data-theme="light"] .login-page .auth-panel .btn-login:hover:not(:disabled) { background: linear-gradient(118deg, #1e40af 0%, #4338ca 52%, #6d28d9 100%); color: #ffffff; filter: none; box-shadow: 0 17px 34px -14px rgba(67, 56, 202, .82); }
+html[data-theme="light"] .login-page .auth-panel .btn-login:active:not(:disabled) { background: linear-gradient(118deg, #1e3a8a 0%, #3730a3 52%, #5b21b6 100%); color: #ffffff; }
+html[data-theme="light"] .login-page .auth-panel .btn-login:disabled { background: #dbe1f2; color: #64708a; box-shadow: none; }
+html[data-theme="light"] .login-page .auth-panel .hint { color: #47506b; }
+html[data-theme="light"] .login-page .auth-panel-foot { border-top-color: #d7d9ee; color: #47506b; }
+html[data-theme="light"] .login-page .auth-panel-foot .version { color: #53607d; }
+html[data-theme="light"] .login-page .auth-secure { color: #334166; }
+html[data-theme="light"] .login-page .auth-secure::before { background: #059669; box-shadow: 0 0 0 3px rgba(5, 150, 105, .13); }
+html[data-theme="light"] .login-page .icp { background: #e8ebf8; color: #47506b; border-top: 1px solid #cfd3eb; }
+html[data-theme="light"] .login-page .icp a { color: #334166; }
+
+@media (prefers-reduced-motion: reduce) {
+  .login-page .auth-rhythm span { animation: none; transform: none; opacity: .8; }
+}

@@ -1,0 +1,37 @@
+[Unit]
+Description=Warehouse Management System (Cloud)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=wms
+Group=wms
+WorkingDirectory=/opt/warehouse-cloud
+Environment=NODE_ENV=production
+Environment=PORT=8787
+# 只监听本机：对外一律走 Nginx（127.0.0.1:8787），8787 不再对公网/局域网暴露。
+# server/index.js 读 HOST；删掉这一行则退回 0.0.0.0。
+Environment=HOST=127.0.0.1
+# 固定 PostgreSQL 16 客户端工具：/usr/bin/pg_dump 可能是旧版 14，与服务端 16 的归档格式不兼容。
+Environment=PATH=/usr/lib/postgresql/16/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# 数据库口令不进本文件（本文件随代码分发、任何用户都能读）。
+# 真实连接串只在 /etc/wms/env 里保管一份：chown wms:wms /etc/wms/env && chmod 600 /etc/wms/env
+EnvironmentFile=/etc/wms/env
+Environment=BACKUP_DIR=/opt/warehouse-cloud/backups
+# 默认收紧密码：备份 dump 与侧挂校验文件不得对其他本机用户可读。
+UMask=0027
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# 安全加固：只允许访问必要路径
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/warehouse-cloud/backups
+
+[Install]
+WantedBy=multi-user.target

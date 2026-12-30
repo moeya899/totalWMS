@@ -1,0 +1,222 @@
+/* ==========================================================================
+   VIRTUOSA · Gemini Night · high-contrast design tokens
+   可读性整改：以深墨蓝画布替代通体白灰，用多层表面、鲜明文本层级与
+   天空蓝→靛紫→玫粉的 Gemini 极光色建立视觉中心和区块区分。
+   几何与本地 Google Sans Flex 字体沿用原 Gemini 规范；旧 Mistral 变量名
+   继续作为别名，业务视图无需改动。导出图片仍走 core/exportTheme.js 原主题。
+   ========================================================================== */
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource/instrument-serif/400.css';
+@import '@fontsource/instrument-serif/400-italic.css';
+@import '@fontsource/noto-serif-sc/300.css';
+@import '@fontsource/noto-serif-sc/400.css';
+@import '@fontsource/noto-serif-sc/600.css';
+@import '@fontsource/jetbrains-mono/400.css';
+
+/* DESIGN-gemini.md 首选字体：本地托管，避免运行时外网依赖。 */
+@font-face {
+  font-family: 'Google Sans Flex';
+  font-style: normal;
+  font-weight: 300 700;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url('/fonts/google-sans-flex-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Google Sans Flex';
+  font-style: normal;
+  font-weight: 300 700;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url('/fonts/google-sans-flex-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* --- Gemini Night: deep-ink surfaces, luminous blue/violet accents --- */
+  --gem-primary: #7ab8ff;
+  --gem-primary-hover: #9dcdff;
+  --gem-primary-active: #62a8f5;
+  --gem-on-primary: #061122;
+  --gem-link: #8ab4f8;
+  --gem-link-hover: #b9d7ff;
+  --gem-glow: #193c6b;
+  --gem-canvas: #0b1426;
+  --gem-surface: #14223b;
+  --gem-surface-raised: #1a2c4b;
+  --gem-surface-chip: #1d3152;
+  --gem-surface-chip-hover: #28436d;
+  --gem-surface-chip-active: #335183;
+  --gem-ink: #f1f6ff;
+  --gem-ink-black: #ffffff;
+  --gem-ink-muted: #b8c9e2;
+  --gem-ink-icon: #9ab1d1;
+  --gem-ink-quiet: #94abc9;
+  --gem-on-image: #ffffff;
+  --gem-hairline: #2a4264;
+  --gem-hairline-soft: #1d3150;
+  --gem-hairline-strong: #3c5d8c;
+  --gem-blue-wash: #163458;
+  --gem-blue-wash-strong: #1e4878;
+
+  /* Saturated semantic ink on dark tinted washes. */
+  --gem-red: #ff8b98;
+  --gem-red-soft: #3d1a26;
+  --gem-green: #4ade80;
+  --gem-green-soft: #123427;
+  --gem-amber: #fbbf24;
+  --gem-amber-soft: #382b12;
+  --gem-purple: #d2b4ff;
+  --gem-purple-soft: #2d2050;
+
+  /* --- Primary & legacy accent aliases --- */
+  --primary: var(--gem-primary);
+  --primary-deep: var(--gem-link);
+  --on-primary: var(--gem-on-primary);
+  --sunshine-300: var(--gem-glow);
+  --sunshine-500: var(--gem-primary);
+  --sunshine-700: #67b8ff;
+  --sunshine-800: #7c9dff;
+  --sunshine-900: var(--gem-link);
+  --yellow-saturated: var(--gem-glow);
+  --orange-ink: var(--gem-ink-muted);
+
+  /* --- Legacy cream/sunset names remapped to Gemini neutral surfaces --- */
+  --cream: var(--gem-surface-chip);
+  --cream-light: var(--gem-canvas);
+  --cream-deeper: var(--gem-surface-chip);
+  --beige-deep: var(--gem-hairline);
+  --block-5: var(--gem-glow);
+  --block-6: var(--gem-primary);
+  --block-7: var(--gem-link);
+
+  /* --- Text & neutral surfaces --- */
+  --ink: var(--gem-ink);
+  --ink-tint: var(--gem-ink);
+  --charcoal: #223a5e;
+  --slate: var(--gem-ink-muted);
+  --steel: var(--gem-ink-muted);
+  --stone: var(--gem-ink-quiet);
+  --muted-text: var(--gem-ink-muted);
+  --canvas: var(--gem-canvas);
+  --hairline: var(--gem-hairline);
+  --hairline-soft: var(--gem-hairline-soft);
+  --hairline-strong: var(--gem-hairline-strong);
+  --surface-code: var(--gem-surface-chip);
+  --on-dark: #ffffff;
+  --on-dark-muted: var(--gem-ink-quiet);
+
+  /* --- Legacy semantic aliases --- */
+  --bg: var(--gem-canvas);
+  --surface: var(--gem-surface);
+  --line: var(--gem-hairline);
+  --text: var(--ink);
+  --muted: var(--muted-text);
+  --mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --font-display: "Google Sans Flex", "Google Sans", "Product Sans", "Inter Variable", "Inter", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Google Sans Flex", "Google Sans", "Product Sans", "Inter Variable", "Inter", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--mono);
+
+  /* Sidebar / shell */
+  --brand: var(--gem-surface);
+  --brand-2: var(--gem-surface-chip);
+  --brand-deep: var(--gem-surface-chip);
+  --accent: var(--gem-link);
+  --accent-2: var(--gem-primary);
+  --accent-soft: var(--gem-blue-wash);
+  --ice: var(--gem-surface-chip);
+  --gold: var(--gem-primary);
+  --gold-soft: var(--gem-blue-wash);
+
+  /* --- Semantic status aliases --- */
+  --red: var(--gem-red);
+  --red-soft: var(--gem-red-soft);
+  --danger: var(--gem-red);
+  --green: var(--gem-green);
+  --green-soft: var(--gem-green-soft);
+  --amber: var(--gem-amber);
+  --amber-soft: var(--gem-amber-soft);
+  --purple: var(--gem-purple);
+  --purple-soft: var(--gem-purple-soft);
+  --gray-soft: var(--gem-surface-chip);
+  --gray-text: var(--gem-ink-muted);
+
+  /* --- Elevation: layered navy fills + navy-black floating shadows --- */
+  --shadow: 0 22px 48px -34px rgba(0, 0, 0, .72);
+  --shadow-hover: 0 26px 52px -30px rgba(0, 0, 0, .8);
+  --shadow-product: rgba(0, 0, 0, .45) 0 24px 52px -16px;
+  --shadow-modal: rgba(0, 0, 0, .68) 0 36px 88px -18px, 0 0 56px -28px rgba(96, 165, 250, .35);
+  --shadow-prompt: 0 10px 28px -10px rgba(0, 0, 0, .55);
+  --overlay: rgba(2, 7, 16, .76);
+
+  /* --- Geometry: restrained, near-square work surfaces. Brand pages may opt into larger local radii. --- */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-xxl: 16px;
+  --radius-pill: 999px;
+
+  /* --- Layering --- */
+  --z-dropdown: 350;
+  --z-modal: 200;
+  --z-modal-mask: 201;
+  --z-toast: 300;
+  --z-lock: 400;
+
+  color-scheme: dark;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  font-synthesis-weight: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* The old sunset band is retired from the Gemini shell. Keep the separator
+   element for compatibility but give it no visual weight. */
+.sunset-stripe {
+  display: none !important;
+}
+
+/* --- Status tags: compact labels; semantic color is reserved for real status --- */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 540;
+  line-height: 17px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.tag-green, .tag-success { background: var(--gem-green-soft); color: var(--gem-green); }
+.tag-amber, .tag-warning { background: var(--gem-amber-soft); color: var(--gem-amber); }
+.tag-red, .tag-danger { background: var(--gem-red-soft); color: var(--gem-red); }
+.tag-purple { background: var(--gem-purple-soft); color: var(--gem-purple); }
+.tag-gray, .tag-neutral { background: var(--gem-surface-chip); color: var(--gem-ink-muted); }
+.tag-blue, .tag-accent { background: var(--gem-blue-wash); color: var(--gem-link); }
+
+/* --- Document type labels: neutral metadata, never danger colors --- */
+.dd-type {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 11px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  font-size: 12px;
+  font-weight: 540;
+  line-height: 17px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.dt-rkd, .dt-ckd, .dt-dhd, .dt-zhd, .dt-pdd, .dt-pdtzd {
+  background: var(--gem-surface-chip);
+  color: var(--gem-ink-muted);
+}
