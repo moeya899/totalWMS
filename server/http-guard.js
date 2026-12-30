@@ -3,7 +3,10 @@ import path from 'node:path'
 export const SESSION_COOKIE = 'wms_session'
 
 const PROTECTED_EXACT = new Set(['/portal.html', '/showcase.html', '/hoshi.html', '/j10.html', '/photo.html'])
-const PROTECTED_PREFIXES = ['/showcase/']
+// /showcase/ 是展示页配图，/downloads/ 是安卓安装包：都必须先登录（会话 Cookie）才能取。
+// 这两个前缀在 nginx 侧必须显式反代给 Node（见 deploy/nginx.conf），
+// 否则 nginx 直接托管 dist 时会把文件发出去，登录门禁形同虚设。
+const PROTECTED_PREFIXES = ['/showcase/', '/downloads/']
 
 /**
  * 静态请求路径规范化与门禁判定。

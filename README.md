@@ -402,7 +402,9 @@ bash build.sh
 adb install -r "dist/VIRTUOSA_-手机端-v1.0.79.apk"
 ```
 
-**让用户从服务器下载**：网页左下角侧栏有「安卓版下载」入口，指向 `/downloads/VIRTUOSA_-手机端-v<版本>.apk`。把构建好的 APK 放进网页仓库的 `public/downloads/` 即可（`deploy/upload.ps1` 会自动从同级 `warehouse-cloud-android/dist/` 拷进去），构建后随 `dist/` 一起发布，nginx 直接托管，无需额外配置。`*.apk` 已在 `.gitignore` 中，不会入库。
+**让用户从服务器下载**：网页左下角侧栏有「安卓版下载」入口，指向 `/downloads/VIRTUOSA_-手机端-v<版本>.apk`。把构建好的 APK 放进网页仓库的 `public/downloads/` 即可（`deploy/upload.ps1` 会自动从同级 `warehouse-cloud-android/dist/` 拷进去），构建后随 `dist/` 一起发布。`*.apk` 已在 `.gitignore` 中，不会入库。
+
+**下载必须先登录**：`/downloads/` 与 `/showcase/` 同属受保护静态路径——`server/http-guard.js` 校验会话 Cookie，`deploy/nginx.conf` 必须把 `location /downloads/` 反代给 Node（不能走 `try_files`，否则 Nginx 会直接把文件发出去，登录门禁形同虚设）。未登录访问会被 302 弹回登录页；登录后点侧栏入口即可正常下载。
 
 安装后在应用内登录你的站点。壳版本号只影响 WebView 缓存入口；站点内容更新无需重装 APK 即可通过 Web 发布生效。应用仅允许访问配置的 HTTPS 主机，不启用明文流量；导出文件保存在系统下载目录，拣货离线状态只保存在应用私有目录。
 

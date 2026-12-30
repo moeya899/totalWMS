@@ -1553,7 +1553,7 @@ check('静态页登录门禁：portal / showcase / hoshi / j10 / photo 由 Node 
   /resolveStaticPath\(rawPath\)/.test(serverIndex) &&
   /sessionAlive\(cookieToken\(req\)\)/.test(serverIndex) &&
   /const PROTECTED_EXACT = new Set\(\['\/portal\.html', '\/showcase\.html', '\/hoshi\.html', '\/j10\.html', '\/photo\.html'\]\)/.test(read('server/http-guard.js')) &&
-  /PROTECTED_PREFIXES = \['\/showcase\/'\]/.test(read('server/http-guard.js')) &&
+  /PROTECTED_PREFIXES = \['\/showcase\/', '\/downloads\/'\]/.test(read('server/http-guard.js')) &&
   /location = \/portal\.html/.test(nginxConf) &&
   /location = \/showcase\.html/.test(nginxConf) &&
   /location = \/hoshi\.html/.test(nginxConf) &&
@@ -1561,6 +1561,13 @@ check('静态页登录门禁：portal / showcase / hoshi / j10 / photo 由 Node 
   /location = \/photo\.html/.test(nginxConf) &&
   /%2e\|%2f\|%5c/.test(nginxConf) && /\^\[\^\?\]\*/.test(nginxConf),
   'nginx 直接托管 dist，不反代就没有门禁；编码路径也要拦住')
+const downloadsBlock = (nginxConf.match(/location \/downloads\/ \{[\s\S]*?\n\s*\}/) || [''])[0]
+check('安卓安装包下载需登录：/downloads/ 走 Node 会话 Cookie 门禁，nginx 显式反代而非直接托管 dist',
+  /PROTECTED_PREFIXES = \['\/showcase\/', '\/downloads\/'\]/.test(read('server/http-guard.js')) &&
+  /proxy_pass http:\/\/127\.0\.0\.1:8787;/.test(downloadsBlock) &&
+  /proxy_set_header X-Forwarded-Proto \$scheme;/.test(downloadsBlock) &&
+  !/try_files/.test(downloadsBlock),
+  'nginx 直接托管 dist 就没有门禁：未登录点侧栏「安卓版下载」会直接拿到安装包')
 check('展示页：12 个特性段落，配图注明为 AI 生成示意图',
   (showcaseHtml.match(/<section class="feature/g) || []).length === 12 &&
   /AI 生成的示意图/.test(showcaseHtml))
