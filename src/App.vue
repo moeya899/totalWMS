@@ -13,9 +13,10 @@ import { colorMode, toggleColorMode } from './core/theme.js'
 // 版本号来自 package.json（vite.config.js 注入），界面不再硬编码，避免多处不一致。
 const APP_VERSION = typeof __APP_VERSION__ === 'undefined' ? '' : __APP_VERSION__
 const appVersion = APP_VERSION ? `v${APP_VERSION}` : 'v1.0'
-// 安卓版下载：APK 由 deploy/upload.ps1 放进 public/downloads/（随构建进 dist），
-// 文件名与 build.sh 产物同名（带版本号）；版本号与网页同源，不会漂移。
-const apkUrl = encodeURI(`/downloads/VIRTUOSA_-手机端-v${APP_VERSION || '1.0'}.apk`)
+// 安卓版下载：APK 由 deploy/upload.ps1 放进 public/downloads/（随构建进 dist）。
+// 固定文件名、不带版本号：网页与安卓壳各自独立发版，链接不随网页版本漂移；
+// 装到手机上的是哪个版本，以 APK 自己的 versionName 为准（系统「应用信息」可见）。
+const apkUrl = encodeURI('/downloads/VIRTUOSA_-手机端.apk')
 const currentYear = new Date().getFullYear()
 // 备案信息属于部署主体，由环境变量注入；开源仓库不内置任何真实备案号。
 const icpNumber = import.meta.env.VITE_ICP_NUMBER || ''

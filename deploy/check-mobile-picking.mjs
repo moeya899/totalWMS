@@ -509,9 +509,9 @@ if (mainActivity) {
     /new FileOutputStream\(temp\)/.test(pickingStoreJava) && /out\.getFD\(\)\.sync\(\)/.test(pickingStoreJava) &&
     /Os\.rename\(temp\.getAbsolutePath\(\), target\.getAbsolutePath\(\)\)/.test(pickingStoreJava) &&
     /directory\.getFD\(\)\.sync\(\)/.test(pickingStoreJava) && /MAX_BYTES = 512 \* 1024/.test(pickingStoreJava))
-  check('Android 版本升到 v1.0.76 / versionCode 9，HTTPS 入口由构建时 BuildConfig 注入并带 v 参数绕过旧 WebView 缓存',
-    /VERSION_CODE="\$\{WMS_VERSION_CODE:-9\}"/.test(androidBuild) &&
-    /VERSION_NAME="\$\{WMS_VERSION_NAME:-1\.0\.76\}"/.test(androidBuild) &&
+  check('Android 壳版本号由 build.sh 默认值给出（与网页版本各自独立），HTTPS 入口由构建时 BuildConfig 注入并带 v 参数绕过旧 WebView 缓存',
+    /VERSION_CODE="\$\{WMS_VERSION_CODE:-\d+\}"/.test(androidBuild) &&
+    /VERSION_NAME="\$\{WMS_VERSION_NAME:-\d+\.\d+\.\d+\}"/.test(androidBuild) &&
     /\?mobile=1&v=\$\{VERSION_NAME\}/.test(androidBuild) && /BuildConfig\.START_URL/.test(mainActivity))
   check('Android 壳沉浸式：透明系统栏 + edge-to-edge + 原生 inset 注入 --safe-top/--safe-bottom + 随主题反色图标',
     /setDecorFitsSystemWindows\(false\)/.test(mainActivity) &&

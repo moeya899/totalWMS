@@ -40,16 +40,25 @@ try {
     if ($LASTEXITCODE -ne 0) { Fail '自检未通过，已停止（不会上传）' }
   }
   Step '1b/4 准备安卓 APK（放进 public/downloads/，随构建进 dist，供网页左下角下载）'
+  # 网页与安卓壳各自独立发版：发布名固定为「VIRTUOSA_-手机端.apk」，不带版本号，
+  # 前端链接也不必跟着网页版本号漂移；装到手机上的是哪个版本，以 APK 自己的 versionName 为准。
   $apkDir = Join-Path (Split-Path $Repo -Parent) 'warehouse-cloud-android\dist'
-  $apkName = 'VIRTUOSA_-手机端-v' + (Get-Content (Join-Path $Repo 'package.json') -Raw | ConvertFrom-Json).version + '.apk'
-  $apkSrc = Join-Path $apkDir $apkName
   $apkDstDir = Join-Path $Repo 'public\downloads'
-  if (Test-Path $apkSrc) {
+  $apkDstName = 'VIRTUOSA_-手机端.apk'
+  # 取 dist 里版本号最高的产物（文件名形如 VIRTUOSA_-手机端-v1.0.79.apk）
+  $apkSrc = Get-ChildItem -LiteralPath $apkDir -Filter 'VIRTUOSA_-手机端-v*.apk' -ErrorAction SilentlyContinue |
+    Sort-Object -Property @{ Expression = {
+      if ($_.Name -match '-v(\d+)\.(\d+)\.(\d+)\.apk$') { [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])" } else { [version]'0.0.0' }
+    } }, LastWriteTime -Descending |
+    Select-Object -First 1
+  if ($apkSrc) {
     New-Item -ItemType Directory -Force -Path $apkDstDir | Out-Null
-    Copy-Item -LiteralPath $apkSrc -Destination (Join-Path $apkDstDir $apkName) -Force
-    Write-Host "已放入 $apkName"
+    # 旧包一律清掉，避免历史版本跟着一起发布
+    Get-ChildItem -LiteralPath $apkDstDir -Filter '*.apk' -ErrorAction SilentlyContinue | Remove-Item -Force
+    Copy-Item -LiteralPath $apkSrc.FullName -Destination (Join-Path $apkDstDir $apkDstName) -Force
+    Write-Host "已放入 $apkDstName（源 $($apkSrc.Name)）"
   } else {
-    Write-Host "未找到 $apkSrc —— 跳过（网页「安卓版下载」入口会 404，部署前请先构建安卓壳）"
+    Write-Host "未找到 $apkDir\VIRTUOSA_-手机端-v*.apk —— 跳过（网页「安卓版下载」入口会 404，部署前请先构建安卓壳）"
   }
 
   Step '2/4 构建 npm run build'

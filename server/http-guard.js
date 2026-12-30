@@ -7,6 +7,8 @@ const PROTECTED_EXACT = new Set(['/portal.html', '/showcase.html', '/hoshi.html'
 // 这两个前缀在 nginx 侧必须显式反代给 Node（见 deploy/nginx.conf），
 // 否则 nginx 直接托管 dist 时会把文件发出去，登录门禁形同虚设。
 const PROTECTED_PREFIXES = ['/showcase/', '/downloads/']
+// 需要「能进 WMS」的组别才能取的前缀：tier2 只进中转页，碰不到安卓安装包。
+const WMS_ONLY_PREFIXES = ['/downloads/']
 
 /**
  * 静态请求路径规范化与门禁判定。
@@ -33,7 +35,8 @@ export function resolveStaticPath (rawPath) {
     ok: true,
     path: normalized,
     rel: normalized === '/' ? '/index.html' : normalized,
-    protected: isProtected
+    protected: isProtected,
+    wmsOnly: WMS_ONLY_PREFIXES.some(p => lower.startsWith(p))
   }
 }
 

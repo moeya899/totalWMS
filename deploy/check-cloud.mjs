@@ -1551,7 +1551,7 @@ check('中转页：删除前必须先问一句「真的要将其从服务器中�
   /if \(!yes\) \{ say\('已取消删除'\); return \}/.test(portalHtml))
 check('静态页登录门禁：portal / showcase / hoshi / j10 / photo 由 Node 先规范化路径再校验会话 Cookie，nginx 显式反代并拒绝编码路径',
   /resolveStaticPath\(rawPath\)/.test(serverIndex) &&
-  /sessionAlive\(cookieToken\(req\)\)/.test(serverIndex) &&
+  /sessionAlive\(token\)/.test(serverIndex) &&
   /const PROTECTED_EXACT = new Set\(\['\/portal\.html', '\/showcase\.html', '\/hoshi\.html', '\/j10\.html', '\/photo\.html'\]\)/.test(read('server/http-guard.js')) &&
   /PROTECTED_PREFIXES = \['\/showcase\/', '\/downloads\/'\]/.test(read('server/http-guard.js')) &&
   /location = \/portal\.html/.test(nginxConf) &&
@@ -1562,12 +1562,15 @@ check('静态页登录门禁：portal / showcase / hoshi / j10 / photo 由 Node 
   /%2e\|%2f\|%5c/.test(nginxConf) && /\^\[\^\?\]\*/.test(nginxConf),
   'nginx 直接托管 dist，不反代就没有门禁；编码路径也要拦住')
 const downloadsBlock = (nginxConf.match(/location \/downloads\/ \{[\s\S]*?\n\s*\}/) || [''])[0]
-check('安卓安装包下载需登录：/downloads/ 走 Node 会话 Cookie 门禁，nginx 显式反代而非直接托管 dist',
+check('安卓安装包下载需登录且 tier2 不可下载：/downloads/ 走会话 Cookie 门禁 + 组别判定，nginx 显式反代而非直接托管 dist',
   /PROTECTED_PREFIXES = \['\/showcase\/', '\/downloads\/'\]/.test(read('server/http-guard.js')) &&
+  /WMS_ONLY_PREFIXES = \['\/downloads\/'\]/.test(read('server/http-guard.js')) &&
+  /sessionCanEnterWms\(token\)/.test(serverIndex) &&
+  /found\.session\.tier !== 'tier2'/.test(api) &&
   /proxy_pass http:\/\/127\.0\.0\.1:8787;/.test(downloadsBlock) &&
   /proxy_set_header X-Forwarded-Proto \$scheme;/.test(downloadsBlock) &&
   !/try_files/.test(downloadsBlock),
-  'nginx 直接托管 dist 就没有门禁：未登录点侧栏「安卓版下载」会直接拿到安装包')
+  'nginx 直接托管 dist 就没有门禁：未登录或 tier2 拿到地址就能直接下走安装包')
 check('展示页：12 个特性段落，配图注明为 AI 生成示意图',
   (showcaseHtml.match(/<section class="feature/g) || []).length === 12 &&
   /AI 生成的示意图/.test(showcaseHtml))
@@ -1634,17 +1637,14 @@ check('启动：初始化带超时兜底，任何失败都不会停在加载转�
   /if \(epoch === initEpoch && !state\.ready\) state\.ready = true/.test(appStore) &&
   /notify\('error', e\.message\)[\s\S]{0,160}state\.ready = true/.test(appStore))
 
-// 9. 安卓壳默认版本必须与网页版本一致（同级存在安卓仓库时才校验；缺失只跳过）
-const androidBuild = path.join(ROOT, '..', 'warehouse-cloud-android', 'build.sh')
-if (fs.existsSync(androidBuild)) {
-  const sh = fs.readFileSync(androidBuild, 'utf8')
-  const m = sh.match(/VERSION_NAME="\$\{WMS_VERSION_NAME:-([^}"]+)\}"/)
-  const pkgVersion = JSON.parse(read('package.json')).version
-  check('安卓壳默认版本与网页版本一致', !!m && m[1] === pkgVersion,
-    m ? `build.sh 默认 ${m[1]}，package.json ${pkgVersion}` : '未找到 VERSION_NAME 默认值')
-} else {
-  console.log('  SKIP  安卓壳默认版本与网页版本一致 — 未找到同级 warehouse-cloud-android')
-}
+// 9. 网页与安卓壳各自独立发版：下载链接与发布文件名都不带版本号，谁也不绑架谁
+const uploadPs1 = read('deploy/upload.ps1')
+check('安卓安装包下载链接不带版本号：网页与安卓壳独立发版，链接不随网页版本漂移',
+  /const apkUrl = encodeURI\('\/downloads\/VIRTUOSA_-手机端\.apk'\)/.test(appVue) &&
+  !/VIRTUOSA_-手机端-v\$\{/.test(appVue) &&
+  /\$apkDstName = 'VIRTUOSA_-手机端\.apk'/.test(uploadPs1) &&
+  !/VIRTUOSA_-手机端-v' \+/.test(uploadPs1),
+  '版本号写进链接就等于强迫两端同步发版；装的是哪个版本以 APK 自己的 versionName 为准')
 
 // 10. 部署文件齐备
 for (const f of ['README.md', 'LICENSE', '.gitignore', 'deploy/nginx.conf', 'deploy/wms.service', 'deploy/backup.sh']) {

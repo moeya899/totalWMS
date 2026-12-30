@@ -2,7 +2,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { handleApi, sessionAlive, SESSION_TTL_MS } from './api.js'
+import { handleApi, sessionAlive, sessionCanEnterWms, SESSION_TTL_MS } from './api.js'
 import { ROOT, DB_PATH, initDb, closeDb } from './db.js'
 import { initBackup, cleanupExpiredBackups, RETENTION_DAYS } from './backup.js'
 import { ApiError } from './domain.js'
@@ -47,9 +47,17 @@ async function serveStatic (res, rawPath, req) {
     return res.end('Bad Request')
   }
   // 未登录访问受保护静态页：一律弹回登录页，不泄露「这个地址存在」。
-  if (target.protected && !(await sessionAlive(cookieToken(req)))) {
-    res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' })
-    return res.end()
+  if (target.protected) {
+    const token = cookieToken(req)
+    if (!(await sessionAlive(token))) {
+      res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' })
+      return res.end()
+    }
+    // tier2 只进中转页：安卓安装包属于 WMS 资源，按接口口径回 404（不回 403，不告诉对方「这里有资源」）。
+    if (target.wmsOnly && !(await sessionCanEnterWms(token))) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
+      return res.end('Not Found')
+    }
   }
   if (!fs.existsSync(DIST)) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })

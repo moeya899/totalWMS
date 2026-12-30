@@ -1145,6 +1145,17 @@ export async function sessionAlive (token) {
   return found.status === 'ok' && !found.session.must_change_pin
 }
 
+/**
+ * 静态门禁的组别判定：只给安卓安装包用。tier2 看不到任何 WMS 资源，
+ * 与接口口径一致（tier2 访问 WMS 接口一律 404），下载也回 404 而不是 403。
+ * 同样 **不 touch**：下载不该给会话续期。
+ */
+export async function sessionCanEnterWms (token) {
+  if (!token) return false
+  const found = await findSession(token)
+  return found.status === 'ok' && !found.session.must_change_pin && found.session.tier !== 'tier2'
+}
+
 async function logout (req, user) {
   const token = tokenFrom(req.headers || {})
   if (token) await run('DELETE FROM sessions WHERE token_hash = ?', hashToken(token))

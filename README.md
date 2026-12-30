@@ -389,7 +389,7 @@ export JAVA_HOME="/path/to/jdk-17"
 export ANDROID_SDK_ROOT="/path/to/android-sdk"
 # 可选：export ANDROID_BUILD_TOOLS_VERSION=37.0.0 ANDROID_PLATFORM=android-36
 # 可选：export WMS_SIGN_DIR="$HOME/.wms-signing" WMS_KS="$WMS_SIGN_DIR/wms-cloud.keystore" WMS_KS_ALIAS=wms-cloud
-# 可选：export WMS_VERSION_CODE=11 WMS_VERSION_NAME=1.0.79   # 不设则用 build.sh 默认值（默认已与网页版本一致）
+# 可选：export WMS_VERSION_CODE=11 WMS_VERSION_NAME=1.0.79   # 不设则用 build.sh 默认值（安卓壳版本号独立于网页版本，两端各自发版）
 bash build.sh
 ```
 
@@ -402,9 +402,9 @@ bash build.sh
 adb install -r "dist/VIRTUOSA_-手机端-v1.0.79.apk"
 ```
 
-**让用户从服务器下载**：网页左下角侧栏有「安卓版下载」入口，指向 `/downloads/VIRTUOSA_-手机端-v<版本>.apk`。把构建好的 APK 放进网页仓库的 `public/downloads/` 即可（`deploy/upload.ps1` 会自动从同级 `warehouse-cloud-android/dist/` 拷进去），构建后随 `dist/` 一起发布。`*.apk` 已在 `.gitignore` 中，不会入库。
+**让用户从服务器下载**：网页左下角侧栏有「安卓版下载」入口，指向固定路径 `/downloads/VIRTUOSA_-手机端.apk`——**不带版本号**：网页与安卓壳各自独立发版，链接不随网页版本漂移；装到手机上的是哪个版本，以 APK 自己的 `versionName` 为准（系统「应用信息」可见）。把构建好的 APK 放进网页仓库的 `public/downloads/` 并命名为 `VIRTUOSA_-手机端.apk` 即可（`deploy/upload.ps1` 会自动取 `warehouse-cloud-android/dist/` 里版本号最高的产物拷进去，并清掉该目录下的旧包），构建后随 `dist/` 一起发布。`*.apk` 已在 `.gitignore` 中，不会入库。
 
-**下载必须先登录**：`/downloads/` 与 `/showcase/` 同属受保护静态路径——`server/http-guard.js` 校验会话 Cookie，`deploy/nginx.conf` 必须把 `location /downloads/` 反代给 Node（不能走 `try_files`，否则 Nginx 会直接把文件发出去，登录门禁形同虚设）。未登录访问会被 302 弹回登录页；登录后点侧栏入口即可正常下载。
+**下载必须先登录，且 tier2 不可下载**：`/downloads/` 与 `/showcase/` 同属受保护静态路径——`server/http-guard.js` 校验会话 Cookie，未登录一律 302 弹回登录页；`/downloads/` 额外要求组别为 tier1，tier2（只进中转页）访问一律 404，与「tier2 访问 WMS 接口一律 404」的口径一致，不回 403。`deploy/nginx.conf` 必须把 `location /downloads/` 反代给 Node（不能走 `try_files`，否则 Nginx 会直接把文件发出去，登录门禁形同虚设）。
 
 安装后在应用内登录你的站点。壳版本号只影响 WebView 缓存入口；站点内容更新无需重装 APK 即可通过 Web 发布生效。应用仅允许访问配置的 HTTPS 主机，不启用明文流量；导出文件保存在系统下载目录，拣货离线状态只保存在应用私有目录。
 
