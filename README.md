@@ -37,7 +37,7 @@ warehouse-cloud-android/
 ```bash
 export WMS_TRUSTED_HOST="wms.example.com"                 # 证书覆盖的实际 HTTPS 主机名
 export WMS_HOST_SUFFIX="example.com"                      # 下载/站内跳转受信根域
-export WMS_START_URL="https://${WMS_TRUSTED_HOST}/?mobile=1&v=1.0.76"  # 必须 HTTPS 且匹配受信主机
+export WMS_START_URL="https://${WMS_TRUSTED_HOST}/?mobile=1&v=1.0.79"  # 必须 HTTPS 且匹配受信主机
 ```
 
 - `WMS_TRUSTED_HOST`：WebView 实际访问的主机名，必须能被系统证书校验、可正常 HTTPS 访问。
@@ -117,7 +117,7 @@ export ANDROID_SDK_ROOT="/c/Users/<you>/AppData/Local/Android/Sdk"
 bash build.sh
 ```
 
-可选版本变量：`WMS_VERSION_CODE`（默认 `9`）、`WMS_VERSION_NAME`（默认 `1.0.76`）。
+可选版本变量：`WMS_VERSION_CODE`（默认 `11`）、`WMS_VERSION_NAME`（默认 `1.0.79`）。
 
 构建流程：`aapt2 compile` → `aapt2 link` → `javac` → `d8` → 写入 `classes.dex` → `zipalign` → `apksigner sign` → 验证。产物为：
 
@@ -130,7 +130,7 @@ dist/VIRTUOSA_-手机端-v<WMS_VERSION_NAME>.apk
 ## 5. 安装与使用
 
 ```bash
-adb install -r "dist/VIRTUOSA_-手机端-v1.0.76.apk"
+adb install -r "dist/VIRTUOSA_-手机端-v1.0.79.apk"
 ```
 
 1. 确保手机能通过 HTTPS 访问你配置的 `TRUSTED_HOST`，且证书受系统信任。
