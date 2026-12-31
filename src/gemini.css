@@ -51,7 +51,7 @@ code {
    Shell · white rail on the left, warm off-white canvas on the right
    -------------------------------------------------------------------------- */
 .shell, .main { background: var(--gem-canvas); color: var(--gem-ink); }
-.shell { --sidebar-w: 232px; }
+.shell { --sidebar-w: 208px; }
 .shell.sidebar-collapsed { --sidebar-w: 78px; }
 .sidebar {
   z-index: 30;
@@ -917,7 +917,7 @@ input.invalid:focus, select.invalid:focus, textarea.invalid:focus, .combo.invali
 ::placeholder { opacity: 1; }
 
 @media (max-width: 1280px) {
-  .shell { --sidebar-w: 232px; }
+  .shell { --sidebar-w: 208px; }
   .shell.sidebar-collapsed { --sidebar-w: 78px; }
   .content { padding: 24px 22px 48px; }
   .topbar { padding: 0 22px; gap: 12px; }

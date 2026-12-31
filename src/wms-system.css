@@ -240,6 +240,67 @@ html[data-theme] body .shell.sidebar-collapsed > .sidebar .side-foot { padding: 
 html[data-theme] body .shell.sidebar-collapsed > .sidebar .role-chip { width: 26px; height: 26px; margin-bottom: 6px; }
 html[data-theme] body .shell.sidebar-collapsed > .sidebar .side-foot-copy { padding-top: 8px; border-top: 0; font-size: 10.5px; }
 
+/* Sidebar footer: two compact, identical-style rows — Android download + open-source repo. */
+html[data-theme] body .shell .side-foot .side-link-list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 150px;
+  max-width: 100%;
+  margin: 0 auto;
+}
+html[data-theme] body .shell .side-foot .side-link {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--wms-border);
+  border-radius: 6px;
+  background: var(--wms-surface-2);
+  color: var(--wms-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  text-decoration: none;
+  transition: border-color .16s ease, color .16s ease, background-color .16s ease;
+}
+html[data-theme] body .shell .side-foot .side-link:hover {
+  border-color: var(--wms-accent);
+  background: var(--wms-accent-soft);
+  color: var(--wms-accent);
+}
+html[data-theme] body .shell .side-foot .side-link:focus-visible {
+  outline: 2px solid var(--wms-accent);
+  outline-offset: 2px;
+}
+html[data-theme] body .shell .side-foot .side-link-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+html[data-theme] body .shell .side-foot .apk-dl-icon { color: #3ddc84; }
+html[data-theme] body .shell .side-foot .repo-link-icon { color: currentColor; }
+html[data-theme] body .shell.sidebar-collapsed > .sidebar .side-foot .side-link-list {
+  width: auto;
+  margin: 0;
+  align-items: center;
+  gap: 6px;
+}
+html[data-theme] body .shell.sidebar-collapsed > .sidebar .side-foot .side-link {
+  width: 36px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+html[data-theme] body .shell.sidebar-collapsed > .sidebar .side-link-text { display: none; }
+
 /* Top bar */
 html[data-theme] .shell .topbar {
   height: 56px;
@@ -285,6 +346,41 @@ html[data-theme] .shell .user-avatar {
   font-size: 12px;
   font-weight: 600;
   box-shadow: none;
+}
+/* Role badge beside the signed-in user's name, left of the logout button. */
+html[data-theme] .shell .top-right .user-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--wms-border);
+  border-radius: 999px;
+  background: var(--wms-surface-2);
+  color: var(--wms-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+html[data-theme] .shell .top-right .user-role::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+html[data-theme] .shell .top-right .user-role.admin {
+  color: var(--wms-success);
+  border-color: rgba(74, 222, 128, .24);
+  background: var(--wms-success-soft);
+}
+html[data-theme] .shell .top-right .user-role.viewer {
+  color: var(--wms-accent);
+  border-color: var(--wms-border);
+  background: var(--wms-accent-soft);
 }
 html[data-theme] .shell .top-right .btn.danger.small {
   min-height: 30px;

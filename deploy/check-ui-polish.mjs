@@ -67,8 +67,8 @@ check('App：收起态点分组先展开侧栏并打开该分组，不误跳子�
 check('图标：资产管理 / 基础资料 / 高级功能 使用各自独立图标，不再全部堆叠同一个 layers',
   /name === 'box'/.test(icon) && /name === 'book'/.test(icon) && /name === 'sliders'/.test(icon) &&
   /short: '资产', icon: 'box'/.test(app) && /short: '基础', icon: 'book'/.test(app) && /short: '高级', icon: 'sliders'/.test(app))
-check('样式：展开 232px / 收起 78px；壳层用 --sidebar-w 驱动宽度并可过渡',
-  /\.shell\s*\{\s*--sidebar-w:\s*232px;\s*\}/.test(css) &&
+check('样式：展开 208px / 收起 78px；壳层用 --sidebar-w 驱动宽度并可过渡',
+  /\.shell\s*\{\s*--sidebar-w:\s*208px;\s*\}/.test(css) &&
   /\.shell\.sidebar-collapsed\s*\{\s*--sidebar-w:\s*78px;\s*\}/.test(css) &&
   /\.shell > \.sidebar \{\s*width: var\(--sidebar-w\);\s*flex: 0 0 var\(--sidebar-w\);/.test(css) &&
   /transition: width \.22s ease, flex-basis \.22s ease/.test(css))

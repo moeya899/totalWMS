@@ -66,7 +66,14 @@ check('只读的日报/图片导出预览仍保持白底纸面产物，弹窗壳
 // Redundant chrome removal + copyright relocation retained from the brand pass.
 check('已删除全站顶部标语 div（让每一件库存… / Operations in sync）', !/class="promo-banner"/.test(app) && !/让每一件库存，都有迹可循/.test(app) && !/Operations in sync/.test(app))
 check('已删除整块页面底部站点页脚 DOM；登录页备案 icp 不属于站点页脚', !/site-footer|footer-inner|footer-bottom|footer-brand|footer-col|footer-status/.test(app))
-check('已移除侧栏口号；版权保留在侧栏最下方并有窄轨紧凑回退', !/side-foot-note/.test(app) && /class="side-foot-copy"[\s\S]{0,260}© \{\{ currentYear \}\} VIRTUOSA · 仓储管理系统/.test(app) && /\.shell\.sidebar-collapsed > \.sidebar \.side-foot-copy \.copy-compact\s*\{[^}]*display:\s*block/.test(night))
+check('侧栏底栏：版权行与口号已移除，只留安卓下载 + 开源两枚同款窄按钮；角色标识移到右上角；收起态隐藏按钮文字',
+  !/side-foot-note/.test(app) && !/side-foot-copy/.test(app) && !/© \{\{ currentYear \}\} VIRTUOSA/.test(app) &&
+  /class="apk-dl side-link"/.test(app) && /class="repo-link side-link"/.test(app) && /已开源/.test(app) &&
+  /github\.com\/moeya899\/totalWMS/.test(app) &&
+  /\.side-foot \.side-link-list\s*\{[^}]*flex-direction:\s*column;/.test(wms) &&
+  /\.side-foot \.side-link-list\s*\{[^}]*width:\s*150px;/.test(wms) &&
+  /\.shell\.sidebar-collapsed > \.sidebar \.side-link-text\s*\{\s*display:\s*none;\s*\}/.test(wms) &&
+  /class="user-role"[^>]*>\{\{ isAdmin \? '管理员 · 全部权限' : '观察者 · 仅只读' \}\}<\/span>\s*<button class="btn danger small"[^>]*>退出<\/button>/.test(app))
 
 const mark = fs.readFileSync(path.join(ROOT, 'src/assets/logo-mark.png'))
 const fav = fs.readFileSync(path.join(ROOT, 'src/assets/favicon.png'))

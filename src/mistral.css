@@ -1118,9 +1118,9 @@ input.invalid, select.invalid, textarea.invalid, .combo.invalid .combo-input { b
    v1.0.68 可收起侧栏
    默认收起成「图标 + 两字短标签」的窄轨，把横向空间还给业务表格；
    点品牌右侧的箭头展开完整文字菜单，偏好记在 localStorage（wms_sidebar_collapsed）。
-   展开 232px / 收起 78px，比原固定 252px 分别省 20px / 174px。
-   -------------------------------------------------------------------------- */
-.shell { --sidebar-w: 232px; }
+   展开 208px / 收起 78px，比原固定 252px 分别省 44px / 174px。
+    -------------------------------------------------------------------------- */
+.shell { --sidebar-w: 208px; }
 .shell.sidebar-collapsed { --sidebar-w: 78px; }
 .shell > .sidebar {
   width: var(--sidebar-w);
