@@ -1561,7 +1561,8 @@ check('静态页登录门禁：portal / showcase / hoshi / j10 / photo 由 Node 
   /location = \/photo\.html/.test(nginxConf) &&
   /%2e\|%2f\|%5c/.test(nginxConf) && /\^\[\^\?\]\*/.test(nginxConf),
   'nginx 直接托管 dist，不反代就没有门禁；编码路径也要拦住')
-const downloadsBlock = (nginxConf.match(/location \/downloads\/ \{[\s\S]*?\n\s*\}/) || [''])[0]
+// 2026-12-31 评审整改 P1-3：nginx 受保护前缀改用 `location ^~ /downloads/`（优先于静态资源 404 正则），断言兼容可选 ^~
+const downloadsBlock = (nginxConf.match(/location (?:\^~ )?\/downloads\/ \{[\s\S]*?\n\s*\}/) || [''])[0]
 check('安卓安装包下载需登录且 tier2 不可下载：/downloads/ 走会话 Cookie 门禁 + 组别判定，nginx 显式反代而非直接托管 dist',
   /PROTECTED_PREFIXES = \['\/showcase\/', '\/downloads\/'\]/.test(read('server/http-guard.js')) &&
   /WMS_ONLY_PREFIXES = \['\/downloads\/'\]/.test(read('server/http-guard.js')) &&

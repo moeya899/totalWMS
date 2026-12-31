@@ -3859,17 +3859,7 @@ async function handleApiInner (req, url, body) {
   const path = url.pathname
   const publicPath = path === '/api/login'
   // Cookie 会自动随同源请求发送：写操作额外校验 Origin / Sec-Fetch-Site，Bearer 脚本调用不受影响。
-  if (!publicPath && !['GET', 'HEAD', 'OPTIONS'].includes(method) &&
-      !String(req.headers.authorization || '').startsWith('Bearer ') &&
-      /(?:^|;\s*)wms_session=/.test(String(req.headers.cookie || ''))) {
-    const origin = String(req.headers.origin || '')
-    const site = String(req.headers['sec-fetch-site'] || '').toLowerCase()
-    let sameOrigin = true
-    if (origin) {
-      try { sameOrigin = new URL(origin).host === String(req.headers.host || '') } catch { sameOrigin = false }
-    } else if (site) sameOrigin = site === 'same-origin' || site === 'none'
-    if (!sameOrigin) throw new ApiError('跨站写请求被拒绝', 403)
-  }
+  assertSameOriginWrite(req, { exempt: publicPath })
   // 必须在 auth() 之前：auth() 会 touch 会话，探针自身不能续期。
   if (path === '/api/auth/session-status' && method === 'GET') return sessionStatus(req.headers)
   const user = publicPath ? null : await auth(req.headers)
@@ -4086,23 +4076,70 @@ async function handleApiInner (req, url, body) {
 
 // ============================================================
 // 恢复写栅栏（进程内 + PostgreSQL advisory）：
-//   1) 新恢复请求同步置 restoring，之后到达的普通请求全部 503；
-//   2) 已在途的普通 API 请求排空到 activeApiRequests===0；
-//   3) 再取会话级排他 advisory gate，等待其它进程持共享 gate 的库存写事务结束；
-//   4) 整个恢复/留底/校验阶段都占住栅栏，完成后清 marker、释放锁并做延迟清理。
+//   1) 先做鉴权/角色/跨站校验与备份名检查（全部在栅栏之外，未授权请求绝不触碰 restoring 与实例状态文件）；
+//   2) 同步复查并抢栅栏 restoring=true，之后到达的普通请求全部 503；
+//   3) 已在途的普通 API 请求排空到 activeApiRequests===0（带超时，超时释放栅栏并返回可重试的 503 RESTORE_BUSY）；
+//   4) 再取会话级排他 advisory gate，等待其它进程持共享 gate 的库存写事务结束；
+//   5) 整个恢复/留底/校验阶段都占住栅栏，完成后清 marker、释放锁并做延迟清理。
 // 普通库存写仍持共享事务锁，因此此栅栏不会与既有锁序冲突（恢复不拿其它业务行锁）。
+// 注意：从「复查 restoring」到「restoring = true」之间不得出现任何 await，否则会重新打开抢占窗口。
 // ============================================================
+const RESTORE_DRAIN_TIMEOUT_MS = Math.max(1000, Number(process.env.RESTORE_DRAIN_TIMEOUT_MS || 30000))
 let activeApiRequests = 0
-let drainWaiters = []
-function waitForActiveApiDrain () {
+let drainWaiters = [] // [{ resolve }]；超时的 waiter 会把自己从队列摘除
+function waitForActiveApiDrain (timeoutMs = RESTORE_DRAIN_TIMEOUT_MS) {
   if (activeApiRequests === 0) return Promise.resolve()
-  return new Promise(resolve => drainWaiters.push(resolve))
+  return new Promise((resolve, reject) => {
+    const waiter = { resolve: null }
+    const timer = setTimeout(() => {
+      const i = drainWaiters.indexOf(waiter)
+      if (i >= 0) drainWaiters.splice(i, 1)
+      reject(new ApiError('系统有长时操作在途，恢复排空等待超时，请稍后重试', 503, { code: 'RESTORE_BUSY', retryable: true }))
+    }, timeoutMs)
+    timer.unref?.()
+    waiter.resolve = () => { clearTimeout(timer); resolve() }
+    drainWaiters.push(waiter)
+  })
 }
 function releaseDrainWaiters () {
   if (activeApiRequests !== 0) return
   const list = drainWaiters
   drainWaiters = []
-  for (const r of list) r()
+  for (const w of list) w.resolve()
+}
+
+/**
+ * Cookie 写请求的同源校验（handleApiInner 与恢复入口前置鉴权共用）。
+ * P1-2：缺 Origin 且缺 Sec-Fetch-Site 时默认拒绝（不再默认放行）。
+ * Bearer 脚本调用不受影响；同源 WebView / 浏览器写请求必带 Origin 或 Sec-Fetch-Site: same-origin。
+ */
+function assertSameOriginWrite (req, { exempt = false } = {}) {
+  if (exempt) return
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return
+  if (String(req.headers.authorization || '').startsWith('Bearer ')) return
+  if (!/(?:^|;\s*)wms_session=/.test(String(req.headers.cookie || ''))) return
+  const origin = String(req.headers.origin || '')
+  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase()
+  let sameOrigin = false
+  if (origin) {
+    try { sameOrigin = new URL(origin).host === String(req.headers.host || '') } catch { sameOrigin = false }
+  } else if (site) sameOrigin = site === 'same-origin' || site === 'none'
+  if (!sameOrigin) throw new ApiError('跨站写请求被拒绝', 403)
+}
+
+/**
+ * 恢复入口前置鉴权：只读预检（不 touch 会话）、不写实例状态、不碰 restoring。
+ * 错误码/顺序与 handleApiInner 同口径：跨站 403 → 未登录 401 → tier2 404 → 待改密 428 → 非管理员 403。
+ */
+async function authorizeRestoreRequest (req, url) {
+  assertSameOriginWrite(req)
+  const pre = await preflightAuth(req.headers)
+  if (!pre.ok) throw new ApiError(pre.error, 401, pre.extra)
+  const user = pre.user
+  if (user.tier === 'tier2') throw new ApiError(`未知接口 ${url.pathname}`, 404)
+  if (user.must_change_pin) throw new ApiError('必须先修改初始口令才能继续操作', 428)
+  if (user.role !== 'admin') throw new ApiError('观察者权限：只读，无法执行写操作', 403)
+  return user
 }
 
 export async function handleApi (req, url, body) {
@@ -4117,19 +4154,25 @@ export async function handleApi (req, url, body) {
       releaseDrainWaiters()
     }
   }
+  // ① 先鉴权、再碰全局状态：未登录 / 跨站 / 观察者 / tier2 在栅栏之外就被拒，
+  //    既不会让普通请求 503，也不会写 .last-restore.json / 清 marker。
+  await authorizeRestoreRequest(req, url)
+  // ② 备份名合法性是纯本地检查，同样放在栅栏外。
+  if (!safeBackupPath(String(body?.name || ''))) throw new ApiError('备份文件名不合法')
+  // ③ 上面的 await 期间可能已有别的恢复在跑：同步复查并抢栅栏（到 restoring = true 之间不得有任何 await）。
   if (restoring) throw new ApiError('系统正在恢复备份，请稍后重试', 503, { maintenance: true, code: 'MAINTENANCE' })
   if (restoreInProgress()) throw new ApiError('检测到未收尾的恢复操作，请重启服务完成恢复收尾后再试', 503, { maintenance: true, code: 'RESTORE_INCOMPLETE' })
-  // 同步抢栅栏：此处之前没有 await，第二个恢复请求必定看到 restoring=true。
   restoring = true
   let gate = null
   let succeeded = false
   let runError = null
   const restoreStartedAt = Date.now()
   try {
-    await waitForActiveApiDrain()
+    await waitForActiveApiDrain(RESTORE_DRAIN_TIMEOUT_MS)
     gate = await db.connect()
     await gate.query('SET statement_timeout = 0')
     await gate.query('SELECT pg_advisory_lock($1, $2)', [STOCK_LOCK_NS.gate, 0])
+    // 栅栏内仍走 handleApiInner：保留 auth()/requireAdmin() 作纵深防御，并照常 touch 会话。
     const out = await handleApiInner(req, url, body)
     succeeded = true
     return out

@@ -2,7 +2,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { handleApi, sessionAlive, sessionCanEnterWms, SESSION_TTL_MS } from './api.js'
+import { handleApi, preflightAuth, sessionAlive, sessionCanEnterWms, SESSION_TTL_MS } from './api.js'
 import { ROOT, DB_PATH, initDb, closeDb } from './db.js'
 import { initBackup, cleanupExpiredBackups, RETENTION_DAYS } from './backup.js'
 import { ApiError } from './domain.js'
@@ -58,6 +58,11 @@ async function serveStatic (res, rawPath, req) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
       return res.end('Not Found')
     }
+    // /downloads/ 下只放行实际存在的 .apk / .idsig：其它扩展名（哪怕文件存在）一律 404。
+    if (target.wmsOnly && !['.apk', '.idsig'].includes(path.extname(target.rel).toLowerCase())) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
+      return res.end('Not Found')
+    }
   }
   if (!fs.existsSync(DIST)) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
@@ -71,7 +76,17 @@ async function serveStatic (res, rawPath, req) {
   // "C:\x\dist-evil" 也 startsWith("C:\x\dist")，前者挡不住。
   const inside = path.relative(base, file)
   if (inside.startsWith('..') || path.isAbsolute(inside)) { res.writeHead(403); return res.end('Forbidden') }
-  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(base, 'index.html') // SPA fallback
+  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    // P1-3：缺失的静态资源不再回退成 200 的 index.html。
+    // 只有「无扩展名或 .html」的页面路径才走 SPA 回退；受保护前缀（/downloads/、/showcase/）下的缺失文件一律 404。
+    const ext = path.extname(file).toLowerCase()
+    const isPage = !ext || ext === '.html'
+    if (target.protected || !isPage) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
+      return res.end('Not Found')
+    }
+    file = path.join(base, 'index.html') // SPA fallback
+  }
   const buf = fs.readFileSync(file)
   res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' })
   res.end(buf)
@@ -130,10 +145,16 @@ async function handleRequest (req, res) {
   try {
     // 旧的备份上传/载入路由与 readRawBody / UPLOAD_PATHS 已整体下线；
     // 现在所有请求体一律走 readBody 的 1MB 上限，不存在更大的内存入口。
-    // 将来若再加大 body 路由，必须恢复「preflightAuth → 再读 body」的顺序，不能先收后验。
+    // P1-1：写请求先做只读预检（preflightAuth 不 touch 会话，15 秒探针口径不变），通过后才读 body。
+    // 未认证客户端不再能先把最多 1MB 请求体塞进 Node 内存；登录接口本身要读 body，跳过预检。
     // DELETE 也可能带 JSON body（库存监控取消需传 sku_id/loc_id），一并解析；
     // 旧接口 DELETE /api/documents/:id 只走 URL 参数，空 body 仍解析为 {}，行为不变。
-    const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) ? await readBody(req) : {}
+    const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE']
+    if (WRITE_METHODS.includes(req.method) && url.pathname !== '/api/login') {
+      const pre = await preflightAuth(req.headers)
+      if (!pre.ok) throw new ApiError(pre.error, 401, pre.extra)
+    }
+    const body = WRITE_METHODS.includes(req.method) ? await readBody(req) : {}
     const out = await handleApi(req, url, body)
     if (out && out.__streamFile) {
       const cleanup = typeof out.__cleanup === 'function' ? out.__cleanup : () => {}

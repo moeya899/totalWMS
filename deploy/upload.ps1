@@ -45,7 +45,7 @@ try {
   $apkDir = Join-Path (Split-Path $Repo -Parent) 'warehouse-cloud-android\dist'
   $apkDstDir = Join-Path $Repo 'public\downloads'
   $apkDstName = 'VIRTUOSA_-手机端.apk'
-  # 取 dist 里版本号最高的产物（文件名形如 VIRTUOSA_-手机端-v1.0.79.apk）
+  # 取 dist 里版本号最高的产物（文件名形如 VIRTUOSA_-手机端-v1.0.80.apk）
   $apkSrc = Get-ChildItem -LiteralPath $apkDir -Filter 'VIRTUOSA_-手机端-v*.apk' -ErrorAction SilentlyContinue |
     Sort-Object -Property @{ Expression = {
       if ($_.Name -match '-v(\d+)\.(\d+)\.(\d+)\.apk$') { [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])" } else { [version]'0.0.0' }

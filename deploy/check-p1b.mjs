@@ -141,7 +141,7 @@ const restoreFenceBody = api.slice(api.indexOf('export async function handleApi'
 check('P1-12 恢复维护态：由 handleApi 外层写栅栏判重/排空，普通/恢复入口最先 503，finally释放',
   /if \(!isRestore\) \{\s*if \(restoring\) throw new ApiError\([^)]*503[^)]*maintenance: true/.test(restoreFenceBody) &&
   /if \(isRestore\)|const isRestore/.test(restoreFenceBody) &&
-  /restoring = true/.test(restoreFenceBody) && /await waitForActiveApiDrain\(\)/.test(restoreFenceBody) &&
+  /restoring = true/.test(restoreFenceBody) && /await waitForActiveApiDrain\(RESTORE_DRAIN_TIMEOUT_MS\)/.test(restoreFenceBody) &&
   /finally \{[\s\S]*restoring = false[\s\S]*\}/.test(restoreFenceBody))
 check('P1-12 恢复失败回滚：migrateCompat 失败调用留底备份回滚并抛 500',
   /await rollbackToSafety\(r\.safety\.name\)/.test(api) &&
@@ -154,6 +154,40 @@ check('P1-12 db.js migrateCompat 末尾做 DDL 列对账',
   /await reconcileSchemaColumns\(\)/.test(db) && /canonicalDdl/.test(db) &&
   /export function schemaColumnSpecs/.test(db) &&
   /表 \$\{table\} 缺少主键\/标识列/.test(db))
+
+// ---- 2026-12-31 评审整改：P0-1 / P1-1 ~ P1-4 门禁断言 ----
+const serverIndex = read('server/index.js')
+const fenceBody = api.slice(api.indexOf('export async function handleApi'))
+const restoreAuthBody = api.slice(api.indexOf('async function authorizeRestoreRequest'), api.indexOf('export async function handleApi'))
+check('评审P0-1：恢复入口先鉴权后置位，未授权不碰 restoring/实例状态；排空带超时可摘除，超时给 RESTORE_BUSY',
+  fenceBody.indexOf('await authorizeRestoreRequest(') > 0 &&
+  fenceBody.indexOf('await authorizeRestoreRequest(') < fenceBody.indexOf('restoring = true') &&
+  /await waitForActiveApiDrain\(RESTORE_DRAIN_TIMEOUT_MS\)/.test(fenceBody) &&
+  /drainWaiters\.splice/.test(api) && /code: 'RESTORE_BUSY'/.test(api) &&
+  /preflightAuth\(req\.headers\)/.test(restoreAuthBody) && /user\.role !== 'admin'/.test(restoreAuthBody) &&
+  /safeBackupPath\(String\(body\?\.name \|\| ''\)\)/.test(fenceBody))
+check('评审P1-1：写请求先 preflightAuth 再 readBody（登录接口除外），未认证不再先收 body',
+  /preflightAuth/.test(serverIndex) &&
+  serverIndex.indexOf('await preflightAuth(req.headers)') > 0 &&
+  serverIndex.indexOf('await preflightAuth(req.headers)') < serverIndex.indexOf('await readBody(req)') &&
+  /url\.pathname !== '\/api\/login'/.test(serverIndex))
+check('评审P1-2：CSRF 同源校验默认拒绝（缺 Origin 且缺 Sec-Fetch-Site 的 Cookie 写请求 403）',
+  /let sameOrigin = false/.test(api) && !/let sameOrigin = true/.test(api) &&
+  /assertSameOriginWrite\(req, \{ exempt: publicPath \}\)/.test(api) &&
+  /assertSameOriginWrite\(req\)/.test(restoreAuthBody))
+check('评审P1-3：缺失静态资源仅无扩展名/.html 回退 SPA；受保护前缀与带扩展名一律 404；/downloads/ 只放 apk/idsig',
+  serverIndex.includes("const isPage = !ext || ext === '.html'") &&
+  serverIndex.includes('if (target.protected || !isPage)') &&
+  serverIndex.includes("!['.apk', '.idsig'].includes") &&
+  read('deploy/nginx.conf').includes('location ^~ /downloads/') &&
+  read('deploy/nginx.conf').includes('location ^~ /showcase/') &&
+  read('deploy/nginx.conf').includes('location ^~ /assets/'))
+const buildSh = fs.readFileSync(path.join(ROOT, '..', 'warehouse-cloud-android', 'build.sh'), 'utf8')
+check('评审P1-4：安卓构建脚本校验 TRUSTED_HOST 命中 HOST_SUFFIX 规则，未设后缀时派生为业务主机',
+  buildSh.includes('HOST_SUFFIX="${TRUSTED_HOST}"') &&
+  buildSh.includes('TRUSTED_HOST_LC=') && buildSh.includes('HOST_SUFFIX_LC=') &&
+  buildSh.includes('case "$TRUSTED_HOST_LC" in') &&
+  buildSh.includes('"$HOST_SUFFIX_LC"|*."$HOST_SUFFIX_LC") ;;'))
 
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`)
 if (fail) process.exitCode = 1

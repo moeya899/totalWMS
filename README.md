@@ -2,7 +2,7 @@
 
 面向小型仓储团队的开源仓储管理系统：**Vue 3 + Vite 前端、Node.js 单体后端、PostgreSQL 数据库**，一个进程同时提供 API 与构建后的静态页面，可直接部署在 Nginx + HTTPS 之后。仓库同时提供桌面浏览器与移动端 Web 界面，并配套一个独立的 Android WebView 壳工程（见文末）。
 
-> 当前版本：`1.0.79`（以 `package.json` 为准）。采用 [MIT License](./LICENSE)。
+> 当前版本：`1.0.80`（以 `package.json` 为准）。采用 [MIT License](./LICENSE)。
 
 ## 部署方式速览
 
@@ -350,14 +350,15 @@ Android 工程是配套的轻量原生壳（不依赖 Gradle）：Java + Android
 
 ### 8.1 配置站点
 
-在 `app/src/main/java/com/warehousecloud/wms/MainActivity.java` 中把：
+站点地址不写进仓库：构建时由 `build.sh` 把环境变量注入临时生成的 `BuildConfig`（`build/gen/`，不入库、不打印口令）：
 
-```java
-private static final String TRUSTED_HOST = "wms.example.com";
-private static final String HOST_SUFFIX = "example.com";
+```bash
+export WMS_TRUSTED_HOST="wms.example.com"                 # WebView 实际访问的 HTTPS 主机（证书必须覆盖）
+export WMS_HOST_SUFFIX="example.com"                      # 可选：站内跳转/下载链接的受信后缀；不设时派生为 TRUSTED_HOST 本身
+export WMS_START_URL="https://${WMS_TRUSTED_HOST}/?mobile=1&v=1.0.80"   # 可选：默认按版本自动生成
 ```
 
-替换为你自己的 HTTPS 域名（`HOST_SUFFIX` 用于受信主机名后缀校验，例如 `example.com` 可匹配 `wms.example.com`）。仓库默认使用不可解析的示例域名，不会连接任何真实站点。包名 `com.warehousecloud.wms` 可按需改为自己的反向域名；若修改请同步移动 `app/src/main/java/...` 目录、更新 `AndroidManifest.xml` 与两处 `package` 声明。
+`WMS_TRUSTED_HOST` 必须等于 `WMS_HOST_SUFFIX` 或以 `.${WMS_HOST_SUFFIX}` 结尾（与 `MainActivity.isInternalHost` 同口径），否则 `build.sh` 直接构建失败。未设任何变量时回退到不可解析的示例域名 `wms.example.com`，不会连接任何真实站点。仓库中的 `MainActivity` 只引用 `BuildConfig` 常量。包名 `com.warehousecloud.wms` 可按需改为自己的反向域名；若修改请同步移动 `app/src/main/java/...` 目录、更新 `AndroidManifest.xml` 与两处 `package` 声明。
 
 ### 8.2 构建环境
 
@@ -389,7 +390,7 @@ export JAVA_HOME="/path/to/jdk-17"
 export ANDROID_SDK_ROOT="/path/to/android-sdk"
 # 可选：export ANDROID_BUILD_TOOLS_VERSION=37.0.0 ANDROID_PLATFORM=android-36
 # 可选：export WMS_SIGN_DIR="$HOME/.wms-signing" WMS_KS="$WMS_SIGN_DIR/wms-cloud.keystore" WMS_KS_ALIAS=wms-cloud
-# 可选：export WMS_VERSION_CODE=11 WMS_VERSION_NAME=1.0.79   # 不设则用 build.sh 默认值（安卓壳版本号独立于网页版本，两端各自发版）
+# 可选：export WMS_VERSION_CODE=12 WMS_VERSION_NAME=1.0.80   # 不设则用 build.sh 默认值（安卓壳版本号独立于网页版本，两端各自发版）
 bash build.sh
 ```
 
@@ -399,7 +400,7 @@ bash build.sh
 
 ```bash
 # 产物名以 build.sh 实际输出为准：dist/VIRTUOSA_-手机端-v<版本>.apk
-adb install -r "dist/VIRTUOSA_-手机端-v1.0.79.apk"
+adb install -r "dist/VIRTUOSA_-手机端-v1.0.80.apk"
 ```
 
 **让用户从服务器下载**：网页左下角侧栏有「安卓版下载」入口，指向固定路径 `/downloads/VIRTUOSA_-手机端.apk`——**不带版本号**：网页与安卓壳各自独立发版，链接不随网页版本漂移；装到手机上的是哪个版本，以 APK 自己的 `versionName` 为准（系统「应用信息」可见）。把构建好的 APK 放进网页仓库的 `public/downloads/` 并命名为 `VIRTUOSA_-手机端.apk` 即可（`deploy/upload.ps1` 会自动取 `warehouse-cloud-android/dist/` 里版本号最高的产物拷进去，并清掉该目录下的旧包），构建后随 `dist/` 一起发布。`*.apk` 已在 `.gitignore` 中，不会入库。

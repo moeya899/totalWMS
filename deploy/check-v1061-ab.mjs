@@ -57,10 +57,16 @@ check('A/独-P2-1：redactUrl 丢弃 userinfo/query/fragment，只保留协议�
   redactUrl('postgresql://wms:se/cret@db/wms') === 'postgresql://***')
 
 // ---------- A2/A4/A6/A7/A8 后端小口 ----------
-const restore = fn('backupRestore')
-check('A/独-P2-3+新-P2-2：backupRestore 在任何 await 前抢占 restoring，并在 finally 释放',
-  /if \(restoring\) throw[\s\S]{0,160}restoring = true\s*\n\s*try \{\s*\n\s*const file = await safeBackupPath/.test(restore) &&
-  /finally \{\s*\n\s*restoring = false/.test(restore))
+// 2026-12-31 评审整改 P0-1：栅栏已整体移到 handleApi 外层，恢复必须先鉴权、后置位；排空带超时且可摘除 waiter。
+// 旧断言仍要求 backupRestore 内部抢占 restoring，与现行实现脱节（长期 FAIL），这里改为守住新不变量。
+const restoreFence = api.slice(api.indexOf('export async function handleApi'))
+const restoreAuthIdx = restoreFence.indexOf('await authorizeRestoreRequest(')
+const restoreSetIdx = restoreFence.indexOf('restoring = true')
+check('评审P0-1：handleApi 外层栅栏——先鉴权后置位，排空带超时，finally 释放',
+  restoreAuthIdx > 0 && restoreSetIdx > restoreAuthIdx &&
+  /waitForActiveApiDrain\(RESTORE_DRAIN_TIMEOUT_MS\)/.test(restoreFence) &&
+  /drainWaiters\.splice/.test(api) && /code: 'RESTORE_BUSY'/.test(api) &&
+  /finally \{[\s\S]*restoring = false[\s\S]*\}/.test(restoreFence))
 check('A/独-P2-7：bootstrap opening 将 period/sku/loc/来源盘点 ID 全转 Number',
   /opening:[\s\S]{0,500}period_id: Number\(o\.period_id\), sku_id: Number\(o\.sku_id\), loc_id: Number\(o\.loc_id\)/.test(api) &&
   /source_stocktake_id: o\.source_stocktake_id == null \? null : Number\(o\.source_stocktake_id\)/.test(api))
