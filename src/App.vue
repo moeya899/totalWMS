@@ -370,6 +370,7 @@ async function submitChangePin () {
           <p v-if="changePinError" class="field-error" role="alert">{{ changePinError }}</p>
           <button type="submit" class="btn-login" :disabled="changingPin" :aria-busy="changingPin">{{ changingPin ? '修改中…' : '确认修改并重新登录' }}</button>
         </form>
+        <button type="button" class="auth-exit" @click="actions.logout()">取消并返回登录</button>
         <div class="auth-panel-foot"><span class="auth-secure">云端加密会话</span><span class="version">{{ appVersion }}</span></div>
       </main>
 

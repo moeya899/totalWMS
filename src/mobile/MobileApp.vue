@@ -234,9 +234,10 @@ async function submitLock () {
           <div class="field"><label for="m-confirm-pin">确认新密码</label><input id="m-confirm-pin" v-model="confirmPin" type="password" autocomplete="new-password" placeholder="再次输入新密码" /></div>
           <p v-if="newPinRuleError" class="field-error" role="alert">{{ newPinRuleError }}</p>
           <p v-if="changePinError" class="field-error" role="alert">{{ changePinError }}</p>
-          <button type="submit" class="m-btn-login" :disabled="changingPin" :aria-busy="changingPin">{{ changingPin ? '修改中…' : '确认修改并重新登录' }}</button>
-        </form>
-      </main>
+<button type="submit" class="m-btn-login" :disabled="changingPin" :aria-busy="changingPin">{{ changingPin ? '修改中…' : '确认修改并重新登录' }}</button>
+</form>
+<button type="button" class="m-auth-exit" @click="actions.logout()">取消并返回登录</button>
+</main>
 
       <main v-else class="m-login-card">
         <span class="m-auth-kicker">Welcome back</span>

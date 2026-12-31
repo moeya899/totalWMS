@@ -330,10 +330,17 @@ export const actions = {
     if (epoch !== initEpoch) return
     if (tier === 'tier2') { leaveForPortal(); return }
     if (probeUser?.must_change_pin) {
-      // 刷新页面/重新打开后仍处于强制改密态：后端对 bootstrap 会返回 428，直接进入改密界面。
-      state.user = probeUser
-      state.mustChangePin = true
+      // 未完成首次改密的会话不跨刷新保留：刷新/重开页面即注销这条待改密会话并回到登录页，
+      // 重新登录后在当次流程里完成改密（避免用户被一直困在改密界面）。
+      try { await api.logout() } catch {}
+      setToken('')
+      finishSessionLock(false)
+      Object.assign(state, structuredClone(empty))
+      state.user = null
+      state.mustChangePin = false
+      state.sessionLock = null
       state.ready = true
+      state.route = 'dashboard'
       return
     }
     const refreshCtrl = new AbortController()
