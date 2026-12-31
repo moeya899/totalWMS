@@ -708,7 +708,7 @@ try {
     await locker.end().catch(() => {})
   }
 
-  // A 批：观察者不下发 audit；封禁布尔严格解析；观察者用管理员手动指定的初始密码直接登录（不再强制改密）。
+  // A 批：观察者不下发 audit；封禁布尔严格解析；观察者用管理员设定的初始密码登录后首次强制改密。
   r = await call('POST', '/api/users', { username: 'e2e_viewer', display_name: 'E2E观察者', role: 'viewer', tier: 'tier1', pin: 'ViewerPass2026' })
   ok('A/账号回归：创建观察者成功（手动指定初始密码、不再生成临时口令）', r.status === 200 && !r.json?.temp_pin && !!r.json?.uid, `${r.status} ${JSON.stringify(r.json)}`)
   const viewerTempPin = 'ViewerPass2026'
@@ -723,13 +723,15 @@ try {
   const adminTokenForAB = token
   token = ''
   r = await call('POST', '/api/login', { username: 'e2e_viewer', pin: viewerTempPin })
-  ok('A/观察者用管理员设定的初始密码直接登录成功（must_change_pin=false）', r.status === 200 && r.json?.must_change_pin === false, `${r.status} ${JSON.stringify(r.json)}`)
+  ok('A/观察者用管理员设定的初始密码登录成功，且被强制改密（must_change_pin=true）', r.status === 200 && r.json?.must_change_pin === true, `${r.status} ${JSON.stringify(r.json)}`)
   token = r.json?.token || ''
+  r = await call('GET', '/api/bootstrap')
+  ok('A/强制改密前业务接口被 428 拦截', r.status === 428, `${r.status} ${JSON.stringify(r.json)}`)
   r = await call('POST', '/api/auth/change-pin', { old_pin: viewerTempPin, new_pin: 'ViewerPass2027', confirm_pin: 'ViewerPass2027' })
-  ok('A/观察者仍可主动修改自己的密码', r.status === 200, `${r.status} ${JSON.stringify(r.json)}`)
+  ok('A/观察者完成首次登录强制改密', r.status === 200, `${r.status} ${JSON.stringify(r.json)}`)
   token = ''
   r = await call('POST', '/api/login', { username: 'e2e_viewer', pin: 'ViewerPass2027' })
-  ok('A/观察者用新口令登录成功', r.status === 200 && !!r.json?.token, `${r.status} ${JSON.stringify(r.json)}`)
+  ok('A/观察者用新口令登录成功且不再强制改密', r.status === 200 && !!r.json?.token && r.json?.must_change_pin === false, `${r.status} ${JSON.stringify(r.json)}`)
   token = r.json?.token || ''
   r = await call('GET', '/api/bootstrap')
   ok('A/复-P2-5：观察者 bootstrap 的 audit 为空数组', r.status === 200 && Array.isArray(r.json?.audit) && r.json.audit.length === 0,

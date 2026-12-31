@@ -7,7 +7,7 @@ import {
   db, all, get, run, withTx, applyLedger, reverseNetEntries, audit, dbRecoveryNotice,
   nextDocNo, hashPin, verifyPin, migrateCompat
 } from './db.js'
-import { assertPinStrength } from './pin-policy.js'
+import { assertPinStrength, assertInitialPin, isPinStrong } from './pin-policy.js'
 import {
   resetDatabase, BACKUP_DIR, RETENTION_DAYS, createBackup, listBackups,
   restoreDatabase, rollbackToSafety, safeBackupPath, dumpToTempFile, backupFileName,
@@ -459,8 +459,10 @@ async function login (body, req = null) {
   }
   if (u.banned) throw new ApiError('该账号已被停用或禁用，请联系管理员', 403)
   clearLoginFailures(ip, username)
-  // v1.0.75 起系统不再有「待改密」状态：初始密码与手动重置后的密码都可以直接登录，
-  // 下面签发的会话 must_change_pin 恒为 false（旧客户端仍认这个字段）。
+  // 管理员发放的初始/重置密码必须首次登录强制修改：
+  //   1) pin_is_default=TRUE（管理员新建账号、或管理员为他人重置密码）直接进入强制改密；
+  //   2) 兼容历史账号：已验证通过的当前口令本身不满足现行强度（如 000000）同样强制改密，
+  //      即使早期迁移曾清空 pin_is_default 也不会漏掉；顺手补回标记。
   const remember = body.remember === true || body.remember === 1 || body.remember === 'true'
   // 凭据校验在事务外做慢哈希；签发会话必须回到短事务里锁用户行并复核最新状态。
   // 与封禁/重置/降组/删改口令共用 users 行锁：先改状态者提交后，这里会看到新 pin/banned/tier 并拒绝；
@@ -472,9 +474,12 @@ async function login (body, req = null) {
     if (!fresh || fresh.pin !== u.pin || fresh.banned || fresh.role !== u.role || freshTier !== loginTier) {
       throw new ApiError('账号或口令不正确', 401)
     }
-    // 系统已取消「待改密」状态：所有账号（含新建、改密、历史初始口令）都视为正常账号，
-    // 登录后不再被强制改密。保留 must_change_pin 字段仅为兼容旧客户端，恒为 false。
-    const must = false
+    const flagged = fresh.pin_is_default === true || Number(fresh.pin_is_default) === 1
+    const must = flagged || !isPinStrong(pin, fresh.username)
+    if (must && !flagged) {
+      await run('UPDATE users SET pin_is_default = TRUE WHERE id = ?', fresh.id)
+      fresh.pin_is_default = true
+    }
     return { ...(await issueToken(fresh, must, remember)), mustChangePin: must }
   })
   const { token, session, mustChangePin } = issued
@@ -557,9 +562,9 @@ async function changePin (body, user) {
 // ============================================================
 // 账号管理：管理员查看账号、新增账号（管理员/观察者）、编辑账号
 //   · UID 直接使用用户表已有的自增主键 id：全局唯一、只读，任何接口都不更新它。
-//   · 系统不再有「待改密」状态：所有账号（含历史初始/重置口令）一律视为正常。
-//   · 所有口令（新增账号的初始密码、观察者的重置密码）都必须由管理员手动输入，
-//     不再自动生成一次性临时口令，也不再把 pin_is_default 置为 TRUE。
+//   · 管理员新建账号、为他人设置/重置密码时写入的是「临时初始密码」（6–64 位，可简单如 000000），
+//     对应 pin_is_default=TRUE；对方首次登录必须改成满足强度规则的新密码后才能进入系统。
+//   · 管理员修改自己的密码要求现行强度规则，且不进入强制改密。
 // ============================================================
 const ROLE_LABEL = { admin: '管理员', viewer: '观察者' }
 
@@ -615,8 +620,8 @@ async function createUser (body, user) {
   const displayName = String(src.display_name ?? '').trim() || username
   if (displayName.length > 40) throw new ApiError('显示名不能超过 40 个字符')
   const pin = createPinOf(src)
-  if (!pin) throw new ApiError('请手动输入初始密码，系统不再生成默认初始密码')
-  assertPinStrength(pin, username)
+  if (!pin) throw new ApiError('请手动输入初始密码，系统不会自动生成')
+  assertInitialPin(pin)
   if (src.confirm_pin !== undefined && String(src.confirm_pin) !== pin) {
     throw new ApiError('两次输入的密码不一致')
   }
@@ -625,9 +630,9 @@ async function createUser (body, user) {
   }
   let created
   try {
-    // 新账号直接就是正常状态：pin_is_default = FALSE，不再有「待改密」。
+    // 管理员发放的初始密码：标记 pin_is_default=TRUE，首次登录强制修改。
     created = await run(
-      'INSERT INTO users (username, display_name, role, tier, pin, pin_is_default, banned) VALUES (?, ?, ?, ?, ?, FALSE, FALSE)',
+      'INSERT INTO users (username, display_name, role, tier, pin, pin_is_default, banned) VALUES (?, ?, ?, ?, ?, TRUE, FALSE)',
       username, displayName, role, tier, await hashPin(pin))
   } catch (e) {
     if (e?.code === '23505') throw new ApiError('该账号已存在', 409)
@@ -639,7 +644,7 @@ async function createUser (body, user) {
     ok: true,
     uid: newId || null,
     id: newId || null,
-    message: `已新增${ROLE_LABEL[role]}账号「${username}」`
+    message: `已新增${ROLE_LABEL[role]}账号「${username}」，首次登录须修改初始密码`
   }
 }
 
@@ -665,6 +670,7 @@ async function updateUser (id, body, user) {
   }
   const pre = await get('SELECT id, username, display_name, role, tier, banned, pin FROM users WHERE id = ?', id)
   if (!pre) throw new ApiError('账号不存在', 404)
+  const isSelfTarget = Number(id) === Number(user.id)
   // 权限组创建后不可修改；未变化的值允许随表单一起回传。
   if (has('role') && String(src.role ?? '') !== '' && src.role !== pre.role) {
     throw new ApiError('权限组不可修改', 400)
@@ -716,17 +722,20 @@ async function updateUser (id, body, user) {
     if (src.confirm_pin !== undefined && String(src.confirm_pin) !== rawNewPin) {
       throw new ApiError('两次输入的新密码不一致')
     }
-    assertPinStrength(rawNewPin, usernameAfter)
+    // 管理员给他人设置的是临时密码（可简单，首次登录强制修改）；给自己改密仍要求强密码。
+    if (isSelfTarget) assertPinStrength(rawNewPin, usernameAfter)
+    else assertInitialPin(rawNewPin)
   }
   const newPinHash = wantsPassword ? await hashPin(rawNewPin) : null
 
   return withTx(async () => {
     // 停用/启用与改组别会改变管理员集合，必须先拿管理员集合的串行化锁，再锁目标用户行。
     if (providedBanned || providedTier) await lockAdminGuard()
-    const target = await get('SELECT id, username, display_name, role, tier, banned, pin FROM users WHERE id = ? FOR UPDATE', id)
+    const target = await get('SELECT id, username, display_name, role, tier, banned, pin, pin_is_default FROM users WHERE id = ? FOR UPDATE', id)
     if (!target) throw new ApiError('账号不存在', 404)
     const targetTier = target.tier === 'tier2' ? 'tier2' : 'tier1'
     const targetBanned = target.banned === true || Number(target.banned) === 1
+    const targetFlagged = target.pin_is_default === true || Number(target.pin_is_default) === 1
 
     // 未随表单提交的字段保持库里当前值，避免并发编辑时把别人的改动覆盖回旧值。
     const finalUsername = providedUsername ? wantedUsername : target.username
@@ -745,7 +754,7 @@ async function updateUser (id, body, user) {
         relogin_required: false, forced_relogin: false, message: '没有需要保存的修改'
       }
     }
-    if (wantsPassword) assertPinStrength(rawNewPin, finalUsername)
+    if (wantsPassword && isSelfTarget) assertPinStrength(rawNewPin, finalUsername)
     if (usernameChanged &&
         await get('SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND id <> ?', finalUsername, id)) {
       throw new ApiError('该账号名已被占用', 409)
@@ -768,9 +777,12 @@ async function updateUser (id, body, user) {
 
     let w
     try {
+      // 未改密时保留原 pin_is_default（不能因为改显示名/组别就把待改密标记清掉）；
+      // 给他人设密 → TRUE（首次登录强制改密）；给自己改密 → FALSE（正常口令）。
+      const pinIsDefault = wantsPassword ? !isSelfTarget : targetFlagged
       w = await run(
-        'UPDATE users SET username = ?, display_name = ?, tier = ?, banned = ?, pin = ?, pin_is_default = FALSE WHERE id = ?',
-        finalUsername, finalDisplay, finalTier, finalBanned, wantsPassword ? newPinHash : target.pin, id)
+        'UPDATE users SET username = ?, display_name = ?, tier = ?, banned = ?, pin = ?, pin_is_default = ? WHERE id = ?',
+        finalUsername, finalDisplay, finalTier, finalBanned, wantsPassword ? newPinHash : target.pin, pinIsDefault, id)
     } catch (e) {
       // LOWER(username) 唯一索引兜底并发交叉改名（先查重后写入仍有窗口）；冲突统一映射 409 并让事务整体回滚。
       if (e?.code === '23505') throw new ApiError('该账号名已被占用（不区分大小写）', 409, { code: 'USERNAME_TAKEN' })
@@ -799,7 +811,7 @@ async function updateUser (id, body, user) {
       await audit(actor, 'USER_SET_DISPLAY_NAME', 'user', id, { username: finalUsername, from: target.display_name, to: finalDisplay })
     }
     if (wantsPassword) {
-      await audit(actor, isAdminTarget ? 'USER_SET_PIN' : 'USER_RESET_PIN', 'user', id, { username: finalUsername })
+      await audit(actor, isAdminTarget ? 'USER_SET_PIN' : 'USER_RESET_PIN', 'user', id, { username: finalUsername, must_change_pin: !isSelfTarget })
     }
     if (tierChanged) {
       await audit(actor, 'USER_SET_TIER', 'user', id, { username: finalUsername, from: targetTier, to: finalTier })
@@ -813,6 +825,7 @@ async function updateUser (id, body, user) {
     if (displayChanged) parts.push('显示名已更新')
     if (tierChanged) parts.push(`组别改为 ${finalTier}`)
     if (wantsPassword) parts.push(isAdminTarget ? '密码已修改' : '密码已重置')
+    if (wantsPassword && !isSelfTarget) parts.push('首次登录须修改该临时密码')
     if (bannedChanged) {
       parts.push(isAdminTarget ? (finalBanned ? '账号已停用' : '账号已启用') : (finalBanned ? '账号已禁用' : '账号已解除禁用'))
     }
@@ -836,7 +849,7 @@ async function updateUser (id, body, user) {
 
 /**
  * 重置观察者密码（兼容旧接口 POST /api/users/:id/reset-pin）。
- * 现在必须由管理员手动指定新密码：不再生成随机临时口令，也不再要求下次登录强制改密。
+ * 管理员手动指定临时密码（6–64 位，可简单如 000000），账号首次登录必须修改；不自动生成随机口令。
  */
 async function resetUserPin (id, body, user) {
   await requireAdmin(user)
@@ -918,7 +931,7 @@ async function renameUser (id, body, user) {
 }
 
 /**
- * 管理员改密码（只针对管理员账号；观察者走「重置密码」生成一次性临时口令）。
+ * 管理员改密码（只针对管理员账号；观察者走「重置密码」）。
  * 先校验操作者当前口令，再做两次输入一致 + 新密码强度 + 写后回读校验，成功后作废该账号全部会话。
  */
 async function setUserPin (id, body, user) {

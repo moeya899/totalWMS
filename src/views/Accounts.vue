@@ -76,6 +76,13 @@ function pinProblem (pin, username, label) {
   if (username && pin.toLowerCase() === String(username).toLowerCase()) return '密码不能与账号名相同'
   return ''
 }
+// 管理员发放给别人的临时初始/重置密码：允许简单口令（如 000000），首次登录必须修改。
+function tempPinProblem (pin, label) {
+  if (!pin) return `请输入${label}`
+  if (pin.length < 6) return `${label}至少 6 位`
+  if (pin.length > 64) return `${label}不能超过 64 位`
+  return ''
+}
 
 function openSelfPin () {
   if (isAdmin.value) return
@@ -161,7 +168,7 @@ async function submitDlg () {
     if (f.role !== 'admin' && f.role !== 'viewer') { d.error = '请选择权限组'; return }
     if (f.tier !== 'tier1' && f.tier !== 'tier2') { d.error = '请选择组别'; return }
     const pin = String(f.pin || '')
-    const problem = pinProblem(pin, username, '初始密码')
+    const problem = tempPinProblem(pin, '初始密码')
     if (problem) { d.error = problem; return }
     if (pin !== String(f.confirm_pin || '')) { d.error = '两次输入的初始密码不一致'; return }
     // 创建管理员是高风险操作：必须连续通过两次提醒确认，任何一次取消都停留在当前对话框、不创建账号。
@@ -209,7 +216,7 @@ async function submitDlg () {
   if (!!f.banned !== !!u.banned) payload.banned = !!f.banned
   const pin = String(f.pin || '')
   if (pin) {
-    const problem = pinProblem(pin, username, '新密码')
+    const problem = isSelf(u) ? pinProblem(pin, username, '新密码') : tempPinProblem(pin, '临时密码')
     if (problem) { d.error = problem; return }
     if (pin !== String(f.confirm_pin || '')) { d.error = '两次输入的新密码不一致'; return }
     payload.new_pin = pin
@@ -342,17 +349,17 @@ async function submitDlg () {
             </select>
           </div>
 
-          <!-- 新增账号：初始密码必须手动输入，创建后直接为正常状态 -->
+          <!-- 新增账号：管理员手动指定临时初始密码（可简单），对方首次登录强制改密 -->
           <template v-if="dlg.mode === 'create'">
             <div class="login-field">
               <label>初始密码</label>
-              <input v-model="dlg.form.pin" type="password" autocomplete="new-password" placeholder="至少 8 位，必须手动输入" @keyup.enter="submitDlg" />
+              <input v-model="dlg.form.pin" type="password" autocomplete="new-password" placeholder="6–64 位临时密码（如 000000），必须手动输入" @keyup.enter="submitDlg" />
             </div>
             <div class="login-field">
               <label>确认初始密码</label>
               <input v-model="dlg.form.confirm_pin" type="password" autocomplete="new-password" placeholder="再输入一次" @keyup.enter="submitDlg" />
             </div>
-            <p class="hint">系统不允许使用默认初始密码，请为账号手动指定。新账号创建后状态为「正常」，首次登录不需要改密。</p>
+            <p class="hint">初始密码仅作临时口令，可设为 6–64 位（如 000000）。对方首次登录必须先改成至少 8 位、不能是重复字符且不能与账号名相同的新密码，才能进入系统。</p>
           </template>
 
           <!-- 编辑账号：管理员可更改密码 / 停用账号；观察者可重置密码 / 禁用账号 -->
@@ -364,10 +371,10 @@ async function submitDlg () {
             <p v-if="suspendHint(dlg.user)" class="hint acc-check-hint">{{ suspendHint(dlg.user) }}</p>
 
             <div class="acc-section-title">{{ dlg.user.role === 'admin' ? '更改密码（仅限管理员账号）' : '重置密码' }}</div>
-            <p v-if="dlg.user.role !== 'admin'" class="hint acc-pin-hint">观察者的密码必须由管理员手动指定，系统不允许重置为初始密码。</p>
+            <p v-if="dlg.user.role !== 'admin'" class="hint acc-pin-hint">给观察者设置的是临时密码（6–64 位），对方首次登录必须修改后才能进入系统。</p>
             <div class="login-field">
               <label>{{ dlg.user.role === 'admin' ? '新密码' : '手动指定的新密码' }}</label>
-              <input v-model="dlg.form.pin" type="password" autocomplete="new-password" :placeholder="dlg.user.role === 'admin' ? '不修改请留空；至少 8 位' : '不修改请留空；手动输入至少 8 位'" @keyup.enter="submitDlg" />
+              <input v-model="dlg.form.pin" type="password" autocomplete="new-password" :placeholder="(dlg.user.role === 'admin' && isSelf(dlg.user)) ? '不修改请留空；至少 8 位' : '不修改请留空；临时密码至少 6 位'" @keyup.enter="submitDlg" />
             </div>
             <div class="login-field">
               <label>确认新密码</label>
@@ -377,7 +384,8 @@ async function submitDlg () {
               <label>当前登录账号的密码<span v-if="needsOperatorPin(dlg)" class="acc-required">*</span></label>
               <input v-model="dlg.current_pin" type="password" autocomplete="current-password" :placeholder="needsOperatorPin(dlg) ? '修改管理员账号名或密码需校验操作者身份' : '仅修改管理员账号名或密码时需要填写'" @keyup.enter="submitDlg" />
             </div>
-            <p class="hint">密码至少 8 位，不能是重复字符或与账号名相同。修改账号名、密码或组别后，该账号需重新登录。</p>
+            <p v-if="dlg.user.role === 'admin' && isSelf(dlg.user)" class="hint">给自己改密：新密码至少 8 位，不能是重复字符或与账号名相同。修改账号名、密码或组别后，该账号需重新登录。</p>
+            <p v-else class="hint">给他人设置的临时密码至少 6 位（可简单如 000000），对方首次登录必须改成至少 8 位的新密码后才能进入系统。修改账号名、密码或组别后，该账号需重新登录。</p>
           </template>
 
           <p v-if="dlg.error" class="acc-dlg-error" role="alert">{{ dlg.error }}</p>

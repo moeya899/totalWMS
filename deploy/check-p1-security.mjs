@@ -114,10 +114,16 @@ export default { Pool: class {
       u.pin = args[0]; u.pin_is_default = 0
       return { rows: [], rowCount: 1 }
     }
-    if (/^UPDATE users SET username = \\$1, display_name = \\$2, tier = \\$3, banned = \\$4, pin = \\$5, pin_is_default = FALSE WHERE id = \\$6/.test(q.trim())) {
-      const u = S.users.find(x => Number(x.id) === Number(args[5]))
+    if (/^UPDATE users SET pin_is_default = TRUE WHERE id = \\$1/.test(q.trim())) {
+      const u = S.users.find(x => Number(x.id) === Number(args[0]))
       if (!u) return { rows: [], rowCount: 0 }
-      u.username = args[0]; u.display_name = args[1]; u.tier = args[2]; u.banned = args[3]; u.pin = args[4]; u.pin_is_default = 0
+      u.pin_is_default = 1
+      return { rows: [], rowCount: 1 }
+    }
+    if (/^UPDATE users SET username = \\$1, display_name = \\$2, tier = \\$3, banned = \\$4, pin = \\$5, pin_is_default = \\$6 WHERE id = \\$7/.test(q.trim())) {
+      const u = S.users.find(x => Number(x.id) === Number(args[6]))
+      if (!u) return { rows: [], rowCount: 0 }
+      u.username = args[0]; u.display_name = args[1]; u.tier = args[2]; u.banned = args[3]; u.pin = args[4]; u.pin_is_default = args[5] ? 1 : 0
       return { rows: [], rowCount: 1 }
     }
     if (/^UPDATE users SET username = \\$1, display_name = \\$2 WHERE id = \\$3/.test(q.trim())) {
@@ -180,10 +186,10 @@ export default { Pool: class {
     }
     if (/^INSERT INTO users/.test(q.trim())) {
       const id = ++S.seq
-      // v1.0.75：INSERT 列顺序 (username, display_name, role, tier, pin, pin_is_default, banned)，
-      // 两个布尔列是 FALSE 字面量，占位符只有 5 个。
+      // INSERT 列顺序 (username, display_name, role, tier, pin, pin_is_default, banned)，
+      // 布尔列是 TRUE / FALSE 字面量（新建账号首次登录强制改密），占位符只有 5 个。
       S.users.push({ id, username: args[0], display_name: args[1], role: args[2], tier: args[3], pin: args[4],
-        pin_is_default: 0, banned: false })
+        pin_is_default: 1, banned: false })
       return { rows: [{ id }], rowCount: 1 }
     }
     if (/^INSERT INTO audit_log/.test(q.trim())) {
@@ -284,24 +290,24 @@ const noPinCreate = await expectErr(() => call('POST', '/api/users', { username:
 check('P1-5 新增账号不填初始密码被拒 400（系统不生成默认初始密码）', noPinCreate)
 const created = await call('POST', '/api/users', { username: 'viewer3', display_name: '观察者3', role: 'viewer', tier: 'tier2', pin: 'Manual-Pass-123' }, admin2NewTok)
 const newV = S.users.find(u => u.username === 'viewer3')
-check('P1-5 新建观察者：初始密码按管理员手动输入写入、状态直接为正常，可指定组别',
+check('P1-5 新建观察者：初始密码按管理员手动输入写入（允许 6–64 位临时口令），并标记首次登录强制改密，可指定组别',
   created.ok && created.temp_pin === undefined && newV?.role === 'viewer' && newV?.tier === 'tier2' &&
-  Number(newV?.pin_is_default) === 0 && await db.verifyPin('Manual-Pass-123', newV?.pin))
+  Number(newV?.pin_is_default) === 1 && await db.verifyPin('Manual-Pass-123', newV?.pin))
 const createdAdmin = await call('POST', '/api/users', { username: 'admin3', display_name: '管理员3', role: 'admin', tier: 'tier1', pin: 'Manual-Admin-456' }, admin2NewTok)
 const newA = S.users.find(u => u.username === 'admin3')
-check('P1-5 新建管理员：可指定权限组为管理员，初始密码手动指定、状态正常',
-  createdAdmin.ok && newA?.role === 'admin' && newA?.tier === 'tier1' && Number(newA?.pin_is_default) === 0 &&
+check('P1-5 新建管理员：可指定权限组为管理员，初始密码手动指定、首次登录强制改密',
+  createdAdmin.ok && newA?.role === 'admin' && newA?.tier === 'tier1' && Number(newA?.pin_is_default) === 1 &&
   await db.verifyPin('Manual-Admin-456', newA?.pin))
 const viewerLogin = await call('POST', '/api/login', { username: 'viewer3', pin: 'Manual-Pass-123' })
 const viewerTok = viewerLogin.token
-check('P1-5 新观察者用管理员设定的初始密码登录成功且不再强制改密',
-  !!viewerTok && viewerLogin.must_change_pin === false && viewerLogin.user?.tier === 'tier2')
+check('P1-5 新观察者用管理员设定的初始密码登录成功，但被强制改密（must_change_pin=true）',
+  !!viewerTok && viewerLogin.must_change_pin === true && viewerLogin.user?.tier === 'tier2')
 const resetNoPin = await expectErr(() => call('POST', `/api/users/${newV.id}/reset-pin`, {}, admin2NewTok), 400)
 check('P1-5 重置观察者密码不提供新密码被拒 400（不再自动生成初始密码）', resetNoPin)
 const reset = await call('POST', `/api/users/${newV.id}/reset-pin`, { new_pin: 'Manual-Reset-456', confirm_pin: 'Manual-Reset-456' }, admin2NewTok)
 const resetV = S.users.find(u => u.id === newV.id)
-check('P1-5 观察者新密码由管理员手动指定：旧密码失效、新密码可验真、状态仍为正常',
-  reset.ok && reset.temp_pin === undefined && Number(resetV.pin_is_default) === 0 &&
+check('P1-5 观察者临时密码由管理员手动指定：旧密码失效、新密码可验真、首次登录仍强制改密',
+  reset.ok && reset.temp_pin === undefined && Number(resetV.pin_is_default) === 1 &&
   await db.verifyPin('Manual-Reset-456', resetV.pin) && !await db.verifyPin('Manual-Pass-123', resetV.pin))
 check('P1-5 重置后该观察者旧会话立即失效',
   await expectErr(() => api.handleApi({ method: 'GET', headers: { authorization: `Bearer ${viewerTok}` }, socket: {} },

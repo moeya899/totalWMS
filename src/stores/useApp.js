@@ -317,16 +317,25 @@ export const actions = {
     // 首次进入绝不能卡在转圈：探针与首屏拉取都可超时/取消，超时按「未登录」处理回登录页。
     // 用 AbortController 真正取消底层请求，并用 epoch 丢弃晚到的探针结果，避免影响新初始化。
     let tier = ''
+    let probeUser = null
     const probeCtrl = new AbortController()
     const probeTimer = setTimeout(() => probeCtrl.abort(), 5000)
     try {
-      tier = (await api.sessionStatus({ signal: probeCtrl.signal }))?.user?.tier || ''
+      probeUser = (await api.sessionStatus({ signal: probeCtrl.signal }))?.user || null
+      tier = probeUser?.tier || ''
     } catch {
     } finally {
       clearTimeout(probeTimer)
     }
     if (epoch !== initEpoch) return
     if (tier === 'tier2') { leaveForPortal(); return }
+    if (probeUser?.must_change_pin) {
+      // 刷新页面/重新打开后仍处于强制改密态：后端对 bootstrap 会返回 428，直接进入改密界面。
+      state.user = probeUser
+      state.mustChangePin = true
+      state.ready = true
+      return
+    }
     const refreshCtrl = new AbortController()
     let refreshTimedOut = false
     const refreshTimer = setTimeout(() => { refreshTimedOut = true; refreshCtrl.abort() }, 20000)

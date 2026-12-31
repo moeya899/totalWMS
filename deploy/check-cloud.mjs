@@ -504,17 +504,20 @@ check('账号：读取按角色行级限制（观察者仅本人）；新增/编
   api.includes('return resetUserPin(Number(m[1]), body, user)') &&
   /async function createUser[\s\S]{0,120}?await requireAdmin\(user\)/.test(api) &&
   /async function updateUser[\s\S]{0,120}?await requireAdmin\(user\)/.test(api))
-check('账号：取消待改密——登录不再按 pin_is_default 强制改密，迁移把历史账号与会话改为正常',
-  /const must = false/.test(api) &&
-  /UPDATE users SET pin_is_default = FALSE WHERE pin_is_default = TRUE/.test(db) &&
-  /UPDATE sessions SET must_change_pin = FALSE WHERE must_change_pin = TRUE/.test(db) &&
-  !/pin_is_default = TRUE/.test(stripComments(api)) &&
+check('账号：管理员初始/重置密码首次登录强制改密——按 pin_is_default 或弱口令强制；迁移不再清空标记，历史弱默认口令补标并清旧会话',
+  /const must = flagged \|\| !isPinStrong\(pin, fresh\.username\)/.test(api) &&
+  /UPDATE users SET pin_is_default = TRUE WHERE id = \?/.test(api) &&
+  !/UPDATE users SET pin_is_default = FALSE WHERE pin_is_default = TRUE/.test(db) &&
+  !/UPDATE sessions SET must_change_pin = FALSE WHERE must_change_pin = TRUE/.test(db) &&
+  /async function flagLegacyWeakPins/.test(db) && /LEGACY_WEAK_INITIAL_PINS = \['000000'\]/.test(db) &&
+  /DELETE FROM sessions WHERE user_id = \?/.test(db) &&
   !/generateTempPin/.test(stripComments(api)))
-check('账号：新增账号必须手动指定初始密码，可指定权限组与组别，创建即正常',
+check('账号：新增账号必须手动指定初始密码（6–64 位临时口令），可指定权限组与组别，写入后标记首次登录强制改密',
   /async function createUser \(body, user\)/.test(api) &&
   /if \(!pin\) throw new ApiError\('请手动输入初始密码/.test(api) &&
+  /assertInitialPin\(pin\)/.test(api) &&
   /role !== 'admin' && role !== 'viewer'/.test(api) &&
-  /pin_is_default, banned\) VALUES \(\?, \?, \?, \?, \?, FALSE, FALSE\)/.test(api) &&
+  /pin_is_default, banned\) VALUES \(\?, \?, \?, \?, \?, TRUE, FALSE\)/.test(api) &&
   /const role = src\.role === undefined \|\| src\.role === null \|\| src\.role === '' \? 'viewer'/.test(api))
 check('账号：观察者重置密码也必须手动指定，不再生成随机临时口令',
   /async function resetUserPin \(id, body, user\)/.test(api) &&
@@ -562,7 +565,7 @@ check('账号：编辑操作走统一 PUT /api/users/:id，一次事务提交并
   /if \(bannedChanged && finalBanned && isAdminTarget\)/.test(api) &&
   /tierChanged && finalTier === 'tier2' && isAdminTarget/.test(api) &&
   /active - 1 < 2/.test(api) &&
-  /UPDATE users SET username = \?, display_name = \?, tier = \?, banned = \?, pin = \?, pin_is_default = FALSE WHERE id = \?/.test(api) &&
+  /UPDATE users SET username = \?, display_name = \?, tier = \?, banned = \?, pin = \?, pin_is_default = \? WHERE id = \?/.test(api) &&
   appApi.includes("updateUser: (id, payload) => request('PUT'"))
 check('账号：列表按 UID 升序（后端 ORDER BY id，前端兜底排序）',
   /FROM users\s+ORDER BY id/.test(api) && /Number\(a\.uid\) - Number\(b\.uid\)/.test(accountsVue))

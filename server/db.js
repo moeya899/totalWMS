@@ -486,8 +486,8 @@ export async function ensureSeed () {
 
   // 空库首次启动的口令绝不写死：
   // 优先读 WMS_BOOTSTRAP_PIN（部署时可固定），否则生成随机初始口令，
-  // 只在本次启动日志里打印一次。两个种子账号直接是正常状态（pin_is_default=FALSE）：
-  // 系统已取消「待改密」，登录后不再强制改密。这样既没有硬编码凭据，也不会因为忘了设环境变量而锁死。
+  // 只在本次启动日志里打印一次。两个种子账号是系统引导账号（pin_is_default=FALSE），
+  // 不进入首次登录强制改密；管理员登录后应自行修改口令。
   const bootstrapPin = String(process.env.WMS_BOOTSTRAP_PIN || '').trim()
   if (bootstrapPin && bootstrapPin.length < 8) {
     throw new Error('WMS_BOOTSTRAP_PIN 至少 8 位')
@@ -501,7 +501,7 @@ export async function ensureSeed () {
   const startAt = new Date(shanghaiMidnight.getTime() - 8 * 3600 * 1000).toISOString()
   await withTx(async tx => {
     // pin_is_default 是 BOOLEAN NOT NULL：字面量 1/0 会被 PG 判为 integer 与 boolean 不匹配，
-    // 这里必须用 FALSE 字面量。种子账号创建即为「正常」，不存在「待改密」状态。
+    // 这里必须用 FALSE 字面量。种子账号是引导账号，不设「待改密」。
     await tx.run('INSERT INTO users (username, display_name, role, pin, pin_is_default) VALUES ($1,$2,$3,$4,FALSE)',
       'admin', '管理员', 'admin', await hashPin(initialPin))
     await tx.run('INSERT INTO users (username, display_name, role, pin, pin_is_default) VALUES ($1,$2,$3,$4,FALSE)',
@@ -646,6 +646,43 @@ function canonicalDdl () {
   canonicalDdlCache = raw.replace(/--[^\n]*/g, '').split(';').map(x => x.trim()).filter(Boolean)
   return canonicalDdlCache
 }
+
+/**
+ * v1.0.82：恢复「管理员发放的初始/重置密码首次登录强制修改」。
+ * 历史账号在 v1.0.75 的迁移里被清掉了 pin_is_default，但口令仍是管理员发放的弱默认值（如 000000）；
+ * 仅凭标记无法识别。升级后首次启动对所有未标记账号做一次弱默认值比对（PBKDF2 验证哈希），
+ * 命中则补标 pin_is_default=TRUE 并作废其存量会话，确保这些账号下一次请求即退出、重新登录时进入强制改密。
+ * 完成后在 meta 记标记，后续启动不再重复全表校验；恢复不含该标记的旧备份时会重新执行。
+ */
+const LEGACY_WEAK_INITIAL_PINS = ['000000']
+async function flagLegacyWeakPins () {
+  try {
+    const marker = await get("SELECT value FROM meta WHERE key = 'legacy_weak_pin_flagged_v1'")
+    if (marker) return { flagged: 0, skipped: true }
+    const rows = await all('SELECT id, pin, pin_is_default FROM users')
+    let flagged = 0
+    for (const u of rows) {
+      if (u.pin_is_default === true || Number(u.pin_is_default) === 1) continue
+      let weak = false
+      for (const candidate of LEGACY_WEAK_INITIAL_PINS) {
+        if (await verifyPin(candidate, u.pin)) { weak = true; break }
+      }
+      if (!weak) continue
+      await run('UPDATE users SET pin_is_default = TRUE WHERE id = ?', u.id)
+      await run('DELETE FROM sessions WHERE user_id = ?', u.id)
+      flagged++
+    }
+    await run(
+      "INSERT INTO meta (key, value) VALUES ('legacy_weak_pin_flagged_v1', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      nowIso())
+    if (flagged) console.log(`[db] 已将 ${flagged} 个仍使用弱初始密码的历史账号标记为首次登录强制改密，并作废其旧会话`)
+    return { flagged, skipped: false }
+  } catch (e) {
+    console.error('[db] 历史弱初始密码标记失败（不阻断启动）：' + (e?.message || e))
+    return { flagged: 0, skipped: false, error: String(e?.message || e) }
+  }
+}
+
 export async function migrateCompat () {
   const stmts = canonicalDdl()
   const tables = new Map()
@@ -683,11 +720,9 @@ export async function migrateCompat () {
   }
   const reviewQueue = await ensureAssetReviewQueue(pool)
   if (reviewQueue.seeded) console.log(`[db] 历史资产质检复核队列已建立：待复核 ${reviewQueue.pending} 件`)
-  // v1.0.75：取消「待改密」状态。历史所有仍标记为初始/重置口令的账号一律改为正常，
-  // 视为用户已经手动改过密码；已签发的旧会话里残留的 must_change_pin 也一并清掉，
-  // 否则升级后这些会话仍会被强制改密门禁（428）挡住。两条 UPDATE 都幂等，恢复旧备份后也会执行。
-  await pool.query('UPDATE users SET pin_is_default = FALSE WHERE pin_is_default = TRUE')
-  await pool.query('UPDATE sessions SET must_change_pin = FALSE WHERE must_change_pin = TRUE')
+  // v1.0.82：恢复「初始/重置密码首次登录强制修改」。绝不能在这里清空 pin_is_default 或
+  // sessions.must_change_pin（v1.0.75 曾这样做过，会把管理员刚设的初始口令强制改密状态整体抹掉）。
+  await flagLegacyWeakPins()
   for (const stmt of stmts) {
     if (!/^CREATE (?:UNIQUE )?INDEX\b/i.test(stmt)) continue
     if (/one_active_stocktake_per_loc/i.test(stmt)) {

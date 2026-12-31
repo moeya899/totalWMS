@@ -13,3 +13,24 @@ export function assertPinStrength (pin, username = '') {
     throw new ApiError('口令不能与账号名相同')
   }
 }
+
+/**
+ * 管理员发放的初始/重置密码：只是临时口令，允许简单好记（例如 000000），
+ * 但账号首次登录时必须先改成满足 assertPinStrength 的新密码。
+ * 这里只限制长度 6–64 位，不做复杂度限制。
+ */
+export function assertInitialPin (pin) {
+  const p = String(pin ?? '')
+  if (p.length < 6) throw new ApiError('初始密码至少 6 位')
+  if (p.length > 64) throw new ApiError('初始密码不能超过 64 位')
+}
+
+/** 判断已校验通过的明文口令是否满足现行强度规则（用于识别历史弱口令并强制改密）。 */
+export function isPinStrong (pin, username = '') {
+  try {
+    assertPinStrength(pin, username)
+    return true
+  } catch {
+    return false
+  }
+}
