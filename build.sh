@@ -6,7 +6,8 @@
 #   ANDROID_BUILD_TOOLS_VERSION    可选，默认 37.0.0
 #   ANDROID_PLATFORM               可选，默认 android-36
 #   WMS_TRUSTED_HOST / WMS_HOST_SUFFIX / WMS_START_URL  可选，构建时注入受信 HTTPS 站点（默认 example.com）
-#   WMS_VERSION_CODE / WMS_VERSION_NAME  可选，默认 11 / 1.0.79（安卓壳版本号独立于网页版本，两端各自发版）
+#     · 只设 WMS_TRUSTED_HOST 时，HOST_SUFFIX 自动派生为该主机本身；显式设 WMS_HOST_SUFFIX 时必须覆盖 TRUSTED_HOST，否则构建失败
+#   WMS_VERSION_CODE / WMS_VERSION_NAME  可选，默认 12 / 1.0.80（安卓壳版本号独立于网页版本，两端各自发版）
 #   WMS_SIGN_DIR / WMS_KS / WMS_KS_ALIAS / WMS_KS_PASS / WMS_KS_PASS_FILE 发布签名配置
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -63,17 +64,30 @@ DIST="dist"
 SIGN_DIR="${WMS_SIGN_DIR:-$HOME/.wms-signing}"
 KS="${WMS_KS:-$SIGN_DIR/wms-cloud.keystore}"
 KS_ALIAS="${WMS_KS_ALIAS:-wms-cloud}"
-VERSION_CODE="${WMS_VERSION_CODE:-11}"
-VERSION_NAME="${WMS_VERSION_NAME:-1.0.79}"
+VERSION_CODE="${WMS_VERSION_CODE:-12}"
+VERSION_NAME="${WMS_VERSION_NAME:-1.0.80}"
 OUT_APK="$DIST/VIRTUOSA_-手机端-v${VERSION_NAME}.apk"
 TRUSTED_HOST="${WMS_TRUSTED_HOST:-wms.example.com}"
-HOST_SUFFIX="${WMS_HOST_SUFFIX:-example.com}"
+# P1-4：只给一个业务主机时，后缀默认派生为该主机本身（只信这一个主机）；显式给了后缀则下方校验必须覆盖业务主机。
+if [ -n "${WMS_HOST_SUFFIX:-}" ]; then
+  HOST_SUFFIX="${WMS_HOST_SUFFIX}"
+else
+  HOST_SUFFIX="${TRUSTED_HOST}"
+fi
 START_URL="${WMS_START_URL:-https://${TRUSTED_HOST}/?mobile=1&v=${VERSION_NAME}}"
 
 if ! printf '%s' "$TRUSTED_HOST" | grep -Eq '^[A-Za-z0-9.-]+$' || ! printf '%s' "$HOST_SUFFIX" | grep -Eq '^[A-Za-z0-9.-]+$'; then
   echo "错误：WMS_TRUSTED_HOST / WMS_HOST_SUFFIX 只能是 ASCII 主机名或 IP。" >&2
   exit 1
 fi
+# P1-4：TRUSTED_HOST 必须命中 HOST_SUFFIX 规则（等于后缀，或以 .后缀 结尾），与 MainActivity.isInternalHost 同口径；
+# 不一致直接构建失败，避免「App 能开但站内跳转被甩到外部浏览器 / 保存导出被静默拒绝」。
+TRUSTED_HOST_LC="$(printf '%s' "$TRUSTED_HOST" | tr 'A-Z' 'a-z')"
+HOST_SUFFIX_LC="$(printf '%s' "$HOST_SUFFIX" | tr 'A-Z' 'a-z')"
+case "$TRUSTED_HOST_LC" in
+  "$HOST_SUFFIX_LC"|*."$HOST_SUFFIX_LC") ;;
+  *) echo "错误：WMS_TRUSTED_HOST=$TRUSTED_HOST 未命中 WMS_HOST_SUFFIX=$HOST_SUFFIX 的受信规则（须等于后缀或以 .后缀 结尾）。" >&2; exit 1 ;;
+esac
 if ! printf '%s' "$START_URL" | grep -Eq '^https://[^[:space:]"\\]+$'; then
   echo "错误：WMS_START_URL 必须是 HTTPS，且不能包含空白、引号或反斜杠。" >&2
   exit 1
