@@ -42,7 +42,7 @@ try {
   Step '1b/4 准备安卓 APK（放进 public/downloads/，随构建进 dist，供网页左下角下载）'
   # 网页与安卓壳各自独立发版：发布名固定为「VIRTUOSA_-手机端.apk」，不带版本号，
   # 前端链接也不必跟着网页版本号漂移；装到手机上的是哪个版本，以 APK 自己的 versionName 为准。
-  $apkDir = Join-Path (Split-Path $Repo -Parent) 'warehouse-cloud-android\dist'
+  $apkDir = Join-Path $Repo 'warehouse-cloud-android\dist'
   $apkDstDir = Join-Path $Repo 'public\downloads'
   $apkDstName = 'VIRTUOSA_-手机端.apk'
   # 取 dist 里版本号最高的产物（文件名形如 VIRTUOSA_-手机端-v1.0.80.apk）

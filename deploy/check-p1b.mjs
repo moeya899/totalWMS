@@ -182,7 +182,7 @@ check('评审P1-3：缺失静态资源仅无扩展名/.html 回退 SPA；受保�
   read('deploy/nginx.conf').includes('location ^~ /downloads/') &&
   read('deploy/nginx.conf').includes('location ^~ /showcase/') &&
   read('deploy/nginx.conf').includes('location ^~ /assets/'))
-const buildSh = fs.readFileSync(path.join(ROOT, '..', 'warehouse-cloud-android', 'build.sh'), 'utf8')
+const buildSh = fs.readFileSync(path.join(ROOT, 'warehouse-cloud-android', 'build.sh'), 'utf8')
 check('评审P1-4：安卓构建脚本校验 TRUSTED_HOST 命中 HOST_SUFFIX 规则，未设后缀时派生为业务主机',
   buildSh.includes('HOST_SUFFIX="${TRUSTED_HOST}"') &&
   buildSh.includes('TRUSTED_HOST_LC=') && buildSh.includes('HOST_SUFFIX_LC=') &&

@@ -344,9 +344,9 @@ E2E_DATABASE_URL='postgresql://wms:YOUR_URL_ENCODED_PASSWORD@127.0.0.1:5432/wms_
 
 ---
 
-## 8. Android WebView 壳（独立仓库 `warehouse-cloud-android`）
+## 8. Android WebView 壳（本仓库 `warehouse-cloud-android/` 子目录）
 
-Android 工程是配套的轻量原生壳（不依赖 Gradle）：Java + Android SDK 命令包，将手机 Web 体验打包为 APK，支持 HTTPS 域名限制、文件上传/下载桥、系统栏颜色同步与原生原子化保存拣货进度。
+Android 工程是配套的轻量原生壳（不依赖 Gradle）：Java + Android SDK 命令包，将手机 Web 体验打包为 APK，支持 HTTPS 域名限制、文件上传/下载桥、系统栏颜色同步与原生原子化保存拣货进度。源码位于本仓库 `warehouse-cloud-android/` 子目录（完整保留独立仓库历史，一次 clone/pull 即可同时取得云端版与安卓壳）；第 8 节命令如无特别说明均在该子目录执行（`cd warehouse-cloud-android`）。
 
 ### 8.1 配置站点
 
@@ -386,6 +386,7 @@ chmod 600 "$HOME/.wms-signing/ks.pass"
 ### 8.4 构建
 
 ```bash
+cd warehouse-cloud-android
 export JAVA_HOME="/path/to/jdk-17"
 export ANDROID_SDK_ROOT="/path/to/android-sdk"
 # 可选：export ANDROID_BUILD_TOOLS_VERSION=37.0.0 ANDROID_PLATFORM=android-36
@@ -400,7 +401,7 @@ bash build.sh
 
 ```bash
 # 产物名以 build.sh 实际输出为准：dist/VIRTUOSA_-手机端-v<版本>.apk
-adb install -r "dist/VIRTUOSA_-手机端-v1.0.80.apk"
+adb install -r "warehouse-cloud-android/dist/VIRTUOSA_-手机端-v1.0.80.apk"
 ```
 
 **让用户从服务器下载**：网页左下角侧栏有「安卓版下载」入口，指向固定路径 `/downloads/VIRTUOSA_-手机端.apk`——**不带版本号**：网页与安卓壳各自独立发版，链接不随网页版本漂移；装到手机上的是哪个版本，以 APK 自己的 `versionName` 为准（系统「应用信息」可见）。把构建好的 APK 放进网页仓库的 `public/downloads/` 并命名为 `VIRTUOSA_-手机端.apk` 即可（`deploy/upload.ps1` 会自动取 `warehouse-cloud-android/dist/` 里版本号最高的产物拷进去，并清掉该目录下的旧包），构建后随 `dist/` 一起发布。`*.apk` 已在 `.gitignore` 中，不会入库。

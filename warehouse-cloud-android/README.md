@@ -1,6 +1,6 @@
 # VIRTUOSA_ Android · 仓储系统手机端 WebView 壳
 
-`warehouse-cloud-android` 是 [warehouse-cloud](../warehouse-cloud) 云端仓储系统的配套 Android 客户端。它刻意保持轻量：**不依赖 Gradle**，使用 `aapt2 + javac + d8 + zipalign + apksigner` 直接把一个 Java WebView 壳打成可安装的 APK，加载你自己部署的 HTTPS 站点。
+`warehouse-cloud-android` 是本仓库中 [warehouse-cloud 云端版](../README.md) 的配套 Android 客户端，位于主仓库的 `warehouse-cloud-android/` 子目录。它刻意保持轻量：**不依赖 Gradle**，使用 `aapt2 + javac + d8 + zipalign + apksigner` 直接把一个 Java WebView 壳打成可安装的 APK，加载你自己部署的 HTTPS 站点。
 
 > 本仓库采用 [MIT License](./LICENSE)。默认包名 `com.warehousecloud.wms`，默认站点是不可解析的示例域名 `wms.example.com`，不包含任何真实生产环境地址、签名密钥、口令或用户数据。
 

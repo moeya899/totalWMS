@@ -17,7 +17,7 @@ release-artifacts/
 *.tgz
 *.sha256
 
-# ===== 安卓安装包（同级 warehouse-cloud-android 的 build.sh 产物）=====
+# ===== 安卓安装包（仓库内子目录 warehouse-cloud-android/build.sh 的产物）=====
 # 部署时 deploy/upload.ps1 会把它拷进 public/downloads/ 随 dist 发布，
 # 但二进制本身不入开源仓库；原件由 warehouse-cloud-android/dist/ 保管。
 *.apk

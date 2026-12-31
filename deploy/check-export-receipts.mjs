@@ -10,7 +10,7 @@ import vm from 'node:vm'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const ANDROID_ROOT = path.resolve(ROOT, '..', 'warehouse-cloud-android')
+const ANDROID_ROOT = path.resolve(ROOT, 'warehouse-cloud-android')
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8')
 const readAndroid = rel => fs.readFileSync(path.join(ANDROID_ROOT, rel), 'utf8')
 

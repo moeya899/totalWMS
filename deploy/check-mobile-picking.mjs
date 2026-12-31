@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const ANDROID_ROOT = path.resolve(ROOT, '..', 'warehouse-cloud-android')
+const ANDROID_ROOT = path.resolve(ROOT, 'warehouse-cloud-android')
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8')
 const readAndroid = rel => fs.readFileSync(path.join(ANDROID_ROOT, rel), 'utf8')
 
@@ -418,7 +418,7 @@ const nginxTemplate = read('deploy/nginx.conf')
 check('Nginx：SPA 入口禁止启发式缓存，避免手机 WebView 部署后仍跑旧包',
   /location = \/index\.html\s*\{[\s\S]{0,80}expires -1;/.test(nginxTemplate))
 check('Nginx：/assets/ 缺失返回 404 且带 hash 资源可长缓存',
-  /location \/assets\/\s*\{[\s\S]{0,100}try_files \$uri =404;[\s\S]{0,60}expires 30d;/.test(nginxTemplate))
+  /location (?:\^~ )?\/assets\/\s*\{[\s\S]{0,100}try_files \$uri =404;[\s\S]{0,60}expires 30d;/.test(nginxTemplate))
 check('单据筛选第一行：待确认 → 已拣货 → 未拣货 → 已确认 → 悬置，已/未拣货相邻且不再有“全部”按钮',
   /aria-label="单据状态与拣货筛选"[\s\S]{0,220}>待确认<\/button>[\s\S]{0,340}MOBILE_DOC_PICK_OPTIONS[\s\S]{0,280}\{\{ p\.label \}\}[\s\S]{0,360}>已确认<\/button>[\s\S]{0,500}>悬置<\/button>[\s\S]{0,100}class="m-doc-clear" @click="clearFilters">清除<\/button>/.test(mobileDocs) &&
   !/label: '全部'/.test(mobileDocs) && !/>全部<\/button>/.test(mobileDocs) && !/m-clear-link/.test(mobileDocs))

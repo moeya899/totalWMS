@@ -54,7 +54,7 @@ try { offsiteOptionsFromEnv({ WMS_OFFSITE_UPLOAD_ARGV_JSON: '{"x":1}' }) } catch
 check('B10：非法 argv JSON 明确拒绝', badArgv === 'CONFIG_INVALID', badArgv)
 const db = read('server/db.js')
 check('B11：单号锁改为显式(类型,UTC秒)两参数 advisory lock，移除31哈希', /761_100 \+ typeKey, second/.test(db) && /const typeKey = \{ RKD: 1, CKD: 2/.test(db) && !/h \* 31 \+ c\.charCodeAt/.test(db))
-const androidRel = '../warehouse-cloud-android/app/src/main/java/com/warehousecloud/wms/MainActivity.java'
+const androidRel = 'warehouse-cloud-android/app/src/main/java/com/warehousecloud/wms/MainActivity.java'
 const android = fs.existsSync(path.join(ROOT, androidRel)) ? fs.readFileSync(path.join(ROOT, androidRel), 'utf8') : ''
 check('Android A2/A3/A4/A5：渲染进程丢失处理、文件回调销毁清理、关闭 content/debug', /onRenderProcessGone\(WebView view, RenderProcessGoneDetail detail\)/.test(android) && /s\.setAllowContentAccess\(false\)/.test(android) && /setWebContentsDebuggingEnabled\(false\)/.test(android) && /fileCallback\.onReceiveValue\(null\)/.test(android.slice(android.indexOf('onSaveInstanceState'), android.indexOf('onPause'))))
 const readme = read('README.md')
