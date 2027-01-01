@@ -124,7 +124,13 @@ import("./server/backup.js").then(async m => {
 fi
 
 # 退出码 0 healthy / 1 warning / 2 critical；非0让 cron 日志显式暴露降级或故障。
-echo "备份健康检查：$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')"
-node deploy/backup-health.mjs
+# OSS-only 半小时通道（backup-intraday.mjs）会传 WMS_BACKUP_SKIP_HEALTH=1：它的备份在临时目录，
+# 不能拿临时目录当本地备份基准做健康检查；健康检查仍由每日 03:00 通道执行。
+if [ "${WMS_BACKUP_SKIP_HEALTH:-0}" = "1" ]; then
+  echo "已按 WMS_BACKUP_SKIP_HEALTH=1 跳过健康检查（由专用通道统一记录日报与巡检）"
+else
+  echo "备份健康检查：$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')"
+  node deploy/backup-health.mjs
+fi
 
 echo "$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')（上海时间）备份任务完成"

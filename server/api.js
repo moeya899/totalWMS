@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { getDataEpoch, clearRestoreMarker, restoreInProgress, writeInstanceState } from './instance-state.js'
+import { getOssStatus, ackDailyReport, getDailyReport } from './oss-backup-status.js'
 import { checkClock } from './clock.js'
 import {
   assetState, assetMasters, createAsset, editAsset, reviewAssetInspection, createAssetDoc, returnAsset,
@@ -3864,6 +3865,22 @@ async function backupDownloadLocal (user) {
   }
 }
 
+// ---- OSS 异地备份状态：每日备份日报（含无改动跳过与失败原因）+ OSS 占用 + 恢复演练提醒 ----
+async function ossBackupStatus () {
+  return getOssStatus({ env: process.env })
+}
+
+async function ossDailyAck (body, user) {
+  const date = String(body?.date || '')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ApiError('日期格式应为 YYYY-MM-DD')
+  if (!getDailyReport(date, { stateDir: process.env.WMS_INSTANCE_STATE_DIR || process.env.BACKUP_DIR || undefined })) {
+    throw new ApiError('该日期的 OSS 备份日报不存在', 404)
+  }
+  const out = ackDailyReport(date, user.username, { now: new Date() })
+  await audit(user.username, 'OSS_DAILY_ACK', 'backup', date, { date, severity: out.ack.severity })
+  return { ok: true, message: `已确认 ${date} 的 OSS 备份日报`, date, ack: out.ack }
+}
+
 // ============================================================
 // 路由分发
 // ============================================================
@@ -3913,6 +3930,8 @@ async function handleApiInner (req, url, body) {
   // 已移到下方 requireAdmin 之后——只读账号不得触发 pg_dump 或拿走转储。
   if (path === '/api/backup/list' && method === 'GET') return backupList()
   if (path === '/api/backup/ledger' && method === 'GET') return backupLedger(url)
+  // OSS 异地备份状态（日报/占用/演练提醒）只读，所有已登录账号可查看；确认回执在 requireAdmin 之后。
+  if (path === '/api/backup/oss-status' && method === 'GET') return ossBackupStatus()
   // 账号读取：管理员读取全部；观察者仅返回本人这一行（listUsers 内部按角色行级限制）。
   if (path === '/api/users' && method === 'GET') return listUsers(user)
   if (path === '/api/query/balance' && method === 'GET') return queryBalance(url)
@@ -3985,6 +4004,7 @@ async function handleApiInner (req, url, body) {
   if (path === '/api/backup/local' && method === 'POST') return backupDownloadLocal(user)
   // 恢复会改变核心库，管理员专属。（上传 / 载入接口已下线）
   if (path === '/api/backup/restore' && method === 'POST') return backupRestore(body, user)
+  if (path === '/api/backup/oss-daily/ack' && method === 'POST') return ossDailyAck(body, user)
 
   if ((m = path.match(/^\/api\/(skus|locations|categories|partners|drivers)$/)) && method === 'POST') {
     return createMaster(m[1], body, user)

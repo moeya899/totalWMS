@@ -738,6 +738,19 @@ export const actions = {
       return out
     } catch (e) { notify('error', e.message); return null }
   },
+  /** OSS 异地备份状态（工作台日报/演练提醒 + 日志与备份页占用）：只读，失败不弹窗打扰 */
+  async ossBackupStatus () {
+    try { return await api.ossBackupStatus() } catch (e) { return null }
+  },
+  /** 管理员确认某日 OSS 备份日报，确认后该日不再显示（当天若出现更高级别错误会重新出现） */
+  async ackOssDaily (date) {
+    if (!isAdmin.value) { notify('error', '观察者无确认 OSS 备份日报权限'); return null }
+    try {
+      const out = await api.ackOssDaily(date)
+      notify('ok', out.message)
+      return out
+    } catch (e) { notify('error', e.message); return null }
+  },
 
   notify
 }

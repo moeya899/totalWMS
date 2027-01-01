@@ -36,6 +36,7 @@ function stateWith (fp, mtimeMs, extra = {}) {
     backup: 'wms-20270101-120000-000-cron.dump',
     backupAt: new Date(mtimeMs).toISOString(),
     backupMtimeMs: mtimeMs,
+    localRetained: true,
     fingerprint: fp,
     fingerprintHash: fingerprintHash(fp),
     offsite: { configured: false, cipherSha256: null },
@@ -99,6 +100,19 @@ check('上次异地副本/上传未确认 → 备份', d.action === 'backup' && 
 
 d = decide({ offsiteConfigured: true, offsiteValid: true })
 check('异地已确认且无改动 → 仍可跳过', d.action === 'skip')
+
+// 半小时 OSS-only 通道：本地明文已删除（localRetained=false），只靠 OSS 对象 + 上传标记确认
+d = decide({ state: stateWith(BASE_FP, FRESH, { localRetained: false }), localValid: false, offsiteConfigured: true, offsiteValid: true })
+check('localRetained=false + 异地对象已确认 + 无改动 → 跳过（不要求本地 .dump 存在）', d.action === 'skip', JSON.stringify(d))
+
+d = decide({ state: stateWith(BASE_FP, FRESH, { localRetained: false }), localValid: false, offsiteConfigured: true, offsiteValid: false, offsiteReason: '上传标记不存在' })
+check('localRetained=false + 异地未确认 → 照常备份', d.action === 'backup' && d.code === 'OFFSITE_NOT_CONFIRMED', JSON.stringify(d))
+
+d = decide({ state: stateWith(BASE_FP, FRESH, { localRetained: false }), localValid: false, offsiteConfigured: false })
+check('localRetained=false 且未配置异地 → 不允许跳过（无法确认副本）', d.action === 'backup' && d.code === 'OFFSITE_REQUIRED', JSON.stringify(d))
+
+d = decide({ state: stateWith(BASE_FP, FRESH, { localRetained: true }), localValid: false, offsiteConfigured: true, offsiteValid: true })
+check('localRetained=true 但本地 .dump 不可用 → 照常备份', d.action === 'backup' && d.code === 'LOCAL_BACKUP_INVALID', JSON.stringify(d))
 
 d = decide({ config: { ...CFG, enabled: false } })
 check('WMS_BACKUP_CHANGE_GATE=0 → 总是备份', d.action === 'backup' && d.code === 'GATE_DISABLED')
@@ -236,6 +250,7 @@ check('backup.sh：读取闸门三个新环境变量', ['WMS_BACKUP_CHANGE_GATE'
 check('backup.sh：读取 WMS_OFFSITE_UPLOAD_ARGV_JSON（上传钩子）', sh.includes('WMS_OFFSITE_UPLOAD_ARGV_JSON'))
 check('backup.sh：把备份结果文件名通过环境变量传给 createBackup 与 commit', /WMS_BACKUP_RESULT_FILE/.test(sh) && /writeFileSync\(process\.env\.WMS_BACKUP_RESULT_FILE/.test(sh))
 check('backup.sh：核对异常（非 0/10）不会中断，按“照常备份”处理', /GATE_RC" -ne 0/.test(sh) && /照常备份/.test(sh))
+check('backup.sh：支持 WMS_BACKUP_SKIP_HEALTH=1（半小时 OSS-only 通道跳过健康检查）', /WMS_BACKUP_SKIP_HEALTH:-0/.test(sh) && /由专用通道统一记录日报与巡检/.test(sh))
 
 try { fs.rmSync(TMP, { recursive: true, force: true }) } catch {}
 console.log(`\n结果：${pass} 通过 / ${fail} 失败`)

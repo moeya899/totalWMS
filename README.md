@@ -2,7 +2,7 @@
 
 面向小型仓储团队的开源仓储管理系统：**Vue 3 + Vite 前端、Node.js 单体后端、PostgreSQL 数据库**，一个进程同时提供 API 与构建后的静态页面，可直接部署在 Nginx + HTTPS 之后。仓库同时提供桌面浏览器与移动端 Web 界面，并配套一个独立的 Android WebView 壳工程（见文末）。
 
-> 当前版本：`1.0.83`（以 `package.json` 为准）。采用 [MIT License](./LICENSE)。
+> 当前版本：`1.0.84`（以 `package.json` 为准）。采用 [MIT License](./LICENSE)。
 
 ## 部署方式速览
 
@@ -244,13 +244,17 @@ sudo systemctl reload nginx
 ### 4.7 备份与定时任务
 
 - 应用在管理员首次登录、手动点击「备份到服务器」、恢复前会自动生成逻辑备份，默认保留 45 天并永远保留最新一份；界面支持完整性校验与一键恢复。
-- 定时备份每 30 分钟核对一次（cron 可由 root 启动；`deploy/backup.sh` 会立即 `runuser` 自降权为服务用户 `wms`，拒绝以 root 写 root:root 0600 备份；`flock -n` 防止上一轮未结束时并发执行；输出追加到日志）：
+- 定时任务分两条通道（cron 可由 root 启动；`flock -w 300` 串行化避免重叠；命令以 `wms` 用户运行，输出追加到日志）：
 
 ```cron
-*/30 * * * * flock -n /run/lock/wms-backup.lock /opt/warehouse-cloud/deploy/backup.sh >> /var/log/wms-backup.log 2>&1
+0 3 * * * flock -w 300 /run/lock/wms-backup.lock sudo -u wms -H /opt/warehouse-cloud/deploy/run-with-env.sh node deploy/backup-daily.mjs >> /var/log/wms-backup.log 2>&1
+5,35 * * * * flock -w 300 /run/lock/wms-backup.lock sudo -u wms -H /opt/warehouse-cloud/deploy/run-with-env.sh node deploy/backup-intraday.mjs >> /var/log/wms-backup.log 2>&1
+10 4 1,16 * * sudo -u wms -H /opt/warehouse-cloud/deploy/run-with-env.sh node deploy/backup-restore-drill.mjs --latest >> /var/log/wms-drill.log 2>&1
 ```
 
-- **无改动跳过（变更闸门，默认开启）**：`deploy/backup.sh` 在 `pg_dump` 前调用 `deploy/backup-change-gate.mjs check`，用 `pg_stat_database` 的 `tup_inserted/tup_updated/tup_deleted`、`stats_reset` 和用户表 `relfilenode` 指纹判断「自上次成功备份以来有没有写入」：只读查询、checkpoint、autovacuum 不会触发；INSERT/UPDATE/DELETE/DDL、TRUNCATE/表重写会触发。指纹一致、上次备份本地旁挂校验有效、已配置异地时密文对象与上传成功标记确认成功、且未到强制备份时段时，本轮跳过 dump 与异地复制（仍执行 `backup-health.mjs`）；否则照常备份，成功后再由 `commit` 记录新指纹。**每天 03:00（Asia/Shanghai）强制备份一份**，另有 24 小时上限兜底；任何核对异常、状态缺失、备份/上传失败都按「照常备份」处理，绝不静默跳过。界面「备份到服务器」与恢复前留底不受闸门影响。状态文件（`.backup-change-gate.json/.pending.json/.result.json`）在实例状态目录，不写进 OSS。可调环境变量：`WMS_BACKUP_CHANGE_GATE=0` 关闭；`WMS_BACKUP_FORCE_HOUR`（默认 3）；`WMS_BACKUP_FORCE_MAX_AGE_HOURS`（默认 24）。
+- **每天 03:00 本地备份**：`deploy/backup-daily.mjs` 调 `backup.sh`，本地 `backups/` 生成 `.dump` 保留 45 天（永不删最新一份），同时流式 AES-256-GCM 加密上传 OSS；随后写当天 OSS 备份日报并刷新 OSS 占用。
+- **每 30 分钟 OSS-only 通道**：`deploy/backup-intraday.mjs` 用临时 `BACKUP_DIR`（系统临时目录，上传确认后立即删除）调 `backup.sh`。先经变更闸门：**数据库自上次成功备份以来没有写入就跳过（不 dump、不上传）**；有写入才 `pg_dump` → 全量校验 → 加密上传 OSS → 记录指纹 → 立即删除本地明文。本地不保留 45 天副本；本地加密暂存由 `WMS_OFFSITE_RETENTION_DAYS` 控制（建议 2–3 天，长期留存只在 OSS 生命周期）。闸门用 `pg_stat_database` 的 `tup_inserted/tup_updated/tup_deleted`、`stats_reset` 和用户表 `relfilenode` 指纹：只读查询、checkpoint、autovacuum 不触发；INSERT/UPDATE/DELETE/DDL、TRUNCATE/表重写会触发。任何核对异常、状态缺失、备份/上传失败都按「照常备份」处理；界面「备份到服务器」与恢复前留底不受闸门影响。状态文件（`.backup-change-gate*.json` 等）在实例状态目录，不写进 OSS。可调环境变量：`WMS_BACKUP_CHANGE_GATE=0` 关闭；`WMS_BACKUP_FORCE_HOUR`（默认 3）；`WMS_BACKUP_FORCE_MAX_AGE_HOURS`（默认 24）。
+- **OSS 备份日报 / 工作台通知 / 恢复演练**：每次备份检查都会记录 `.oss-daily/<日期>.json`（成功/无改动跳过/失败原因）；工作台展示未确认的每日 OSS 备份情况（即使无改动跳过也展示），管理员点「确认」后消失（当天出现更严重错误会重新出现）。`.oss-usage.json` 在每次备份检查后由 `ossutil api list-objects-v2` 刷新（最新备份时间 / OSS 已有备份份数 / 对象数与总大小），「日志与备份」页的「OSS 对象存储备份」区展示。恢复演练每半月（1 日、16 日 04:10）自动执行并写 `.last-restore-drill.json`；工作台在缺失、失败或临近/超过演练周期时提醒。
 
 - 脚本会自动挑选可执行的最新版 `pg_dump`/`pg_restore`；机器上装有多版本 PostgreSQL 时建议显式设置 `WMS_PG_BIN=/usr/lib/postgresql/16/bin`。
 - 备份在同目录隐藏 `.part` 生成，SHA-256 与全量结构校验通过后原子发布为 `.dump` 并写旁挂结论；运行中/损坏件不会出现在可恢复列表，下载与恢复都拒绝未通过校验的文件。

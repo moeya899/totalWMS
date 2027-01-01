@@ -584,6 +584,9 @@ export const api = {
   backupList: () => request('GET', '/backup/list'),
   backupVerify: name => request('POST', '/backup/verify', { name }, false, { timeoutMs: BACKUP_TIMEOUT_MS }),
   backupRestore: name => request('POST', '/backup/restore', { name }, false, { timeoutMs: BACKUP_TIMEOUT_MS }),
+  // OSS 异地备份状态：日报（含无改动跳过/失败原因）、占用统计、恢复演练提醒
+  ossBackupStatus: () => request('GET', '/backup/oss-status'),
+  ackOssDaily: date => request('POST', '/backup/oss-daily/ack', { date }),
   downloadBlob,
   fetchBackupBlob,
   fetchLocalDumpBlob,

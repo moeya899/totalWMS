@@ -8,6 +8,8 @@ import InfoTip from '../components/InfoTip.vue'
 
 const backups = ref([])
 const loadingBackups = ref(false)
+const ossStatus = ref(null)
+const loadingOss = ref(false)
 const verifying = ref({})
 // 列表默认只渲染前 100 条；「展开全部」也只到 bootstrap 下发的 120 条上限。
 // 全量流水/审计的导出走上面的「下载 JSON 快照」，不受这里切片影响。
@@ -32,7 +34,19 @@ async function refreshBackups () {
   backups.value = await actions.backupList()
   loadingBackups.value = false
 }
-onMounted(refreshBackups)
+async function refreshOssStatus () {
+  loadingOss.value = true
+  try {
+    const out = await actions.ossBackupStatus()
+    if (out && out.ok) ossStatus.value = out
+  } finally {
+    loadingOss.value = false
+  }
+}
+onMounted(() => {
+  refreshBackups()
+  refreshOssStatus()
+})
 
 async function doBackup () {
   const out = await actions.backupToLocal()
@@ -98,6 +112,7 @@ function fmtNum (n) {
 
 function fmtSize (n) {
   if (!n && n !== 0) return '—'
+  if (n >= 1024 * 1024 * 1024) return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB'
   return n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : (n / 1024).toFixed(1) + ' KB'
 }
 function fmtTime (s) {
@@ -136,7 +151,8 @@ const actionLabel = {
   ASSET_PHOTO_UPLOAD: '上传资产照片', ASSET_PHOTO_DELETE: '删除资产照片',
   BACKUP_EXPORT: '导出 JSON 快照', BACKUP_CREATE: '备份到服务器', BACKUP_LOCAL: '备份到本地',
   BACKUP_FIRST_LOGIN: '登录自动备份', BACKUP_RESTORE: '从备份恢复', BACKUP_VERIFY: '校验备份',
-  BACKUP_UPLOAD: '上传备份文件', BACKUP_DOWNLOAD: '下载备份文件', OPENING_IMPORT: '期初开账'
+  BACKUP_UPLOAD: '上传备份文件', BACKUP_DOWNLOAD: '下载备份文件', OPENING_IMPORT: '期初开账',
+  OSS_DAILY_ACK: '确认 OSS 备份日报'
 }
 const DETAIL_LABELS = {
   name: '文件', filename: '文件', size: '大小', sha256: '校验摘要', remember: '记住登录',
@@ -270,6 +286,43 @@ function detailText (d) {
       </div>
       <div class="card-body" style="border-top:1px solid var(--line)">
         <InfoTip place="left" :width="400">恢复是<b>用 pg_restore 覆盖整库并重开连接</b>，因此自增序列、库存余额、审计链都原样还原。每次恢复前系统会<b>自动再留一份当前库的快照</b>（类型：恢复前留底备份），避免恢复错了回不去。</InfoTip>
+      </div>
+    </div>
+
+    <div class="card" id="oss-backup-card">
+      <div class="card-head">
+        <h3>OSS 对象存储备份 <InfoTip place="left" :width="460">每半小时按变更闸门检查：数据库自上次备份以来有改动才加密上传 OSS；无改动不备份。每日 03:00 仍在本机保留一份 45 天备份。占用情况在每次备份检查后通过 OSS 列表查询刷新；查询不改变 OSS 数据，也不产生存储费用。</InfoTip></h3>
+        <div class="row">
+          <button class="btn small ghost" :disabled="loadingOss" @click="refreshOssStatus">{{ loadingOss ? '刷新中…' : '刷新 OSS 状态' }}</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <template v-if="ossStatus">
+          <div v-if="!ossStatus.usage" class="notice info" style="margin-bottom:0">尚无 OSS 占用记录：下一次备份检查（约每 30 分钟一次）成功后会自动更新。</div>
+          <template v-else>
+            <div v-if="ossStatus.usage.ok === false" class="notice error" style="margin-bottom:12px">
+              OSS 占用查询失败：{{ ossStatus.usage.error || '未知原因' }}。{{ ossStatus.usage.lastSuccessAt ? `下面显示的是上次成功查询（${fmtTime(ossStatus.usage.lastSuccessAt)}）的数据。` : '' }}
+            </div>
+            <table>
+              <thead><tr><th>最新备份时间</th><th>OSS 已有备份数量</th><th>OSS 已有备份大小</th><th>占用更新时间</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td>{{ ossStatus.usage.latestBackupAt ? fmtTime(ossStatus.usage.latestBackupAt) : '—' }}</td>
+                  <td>
+                    <template v-if="ossStatus.usage.backupCount != null"><strong>{{ fmtNum(ossStatus.usage.backupCount) }}</strong> 份 <span class="muted">（共 {{ fmtNum(ossStatus.usage.objectCount || 0) }} 个对象）</span></template>
+                    <template v-else>—</template>
+                  </td>
+                  <td><strong>{{ ossStatus.usage.totalBytes != null ? fmtSize(Number(ossStatus.usage.totalBytes)) : '—' }}</strong></td>
+                  <td class="muted">{{ ossStatus.usage.updatedAt ? fmtTime(ossStatus.usage.updatedAt) : '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="sub" style="margin-top:10px">
+              Bucket：<code>{{ ossStatus.usage.bucket || '—' }}</code> · 前缀：<code>{{ ossStatus.usage.prefix || '—' }}</code> · 只统计当前版本对象（不含已过期/历史版本）；对象按 OSS 生命周期自动清理。
+            </div>
+          </template>
+        </template>
+        <div v-else class="notice info" style="margin-bottom:0">{{ loadingOss ? '正在读取 OSS 备份状态…' : 'OSS 备份状态暂不可用，请稍后点击「刷新 OSS 状态」。' }}</div>
       </div>
     </div>
 

@@ -15,6 +15,9 @@
 //   WMS_BACKUP_FORCE_HOUR            每天强制备份的小时（Asia/Shanghai，默认 3）
 //   WMS_BACKUP_FORCE_MAX_AGE_HOURS   距上次成功备份超过多少小时强制备份（默认 24）
 //   WMS_OFFSITE_DIR / WMS_OFFSITE_UPLOAD_ARGV_JSON / WMS_OFFSITE_UPLOAD_CMD
+//   WMS_BACKUP_LOCAL_ARCHIVE_DIR     校验「上次本地保留的备份」时查看的目录（默认 BACKUP_DIR）；
+//                                    OSS-only 半小时通道的 BACKUP_DIR 是临时目录，需把它指向每天本地备份目录
+//   WMS_BACKUP_GATE_LOCAL_RETAINED   仅 commit 使用：0 表示本次备份上传成功后本地明文会被删除（状态记 localRetained=false）
 //
 // 指纹 = pg_stat_database 的 tup_inserted/updated/deleted + stats_reset
 //        + 用户表 (oid, relfilenode, relpersistence) 聚合 md5。
@@ -47,12 +50,14 @@ export const sha256Hex = s => crypto.createHash('sha256').update(String(s)).dige
 
 export function resolvePaths (env = process.env) {
   const backupDir = path.resolve(String(env.BACKUP_DIR || '').trim() || path.join(ROOT, 'backups'))
+  const localArchiveDir = path.resolve(String(env.WMS_BACKUP_LOCAL_ARCHIVE_DIR || '').trim() || backupDir)
   const stateDir = path.resolve(String(env.WMS_INSTANCE_STATE_DIR || '').trim() || backupDir)
   const resultFile = env.WMS_BACKUP_RESULT_FILE
     ? path.resolve(String(env.WMS_BACKUP_RESULT_FILE))
     : path.join(stateDir, GATE_RESULT_FILE)
   return {
     backupDir,
+    localArchiveDir,
     stateDir,
     stateFile: path.join(stateDir, GATE_STATE_FILE),
     pendingFile: path.join(stateDir, GATE_PENDING_FILE),
@@ -253,7 +258,11 @@ export function evaluateGateDecision ({
   const savedFp = normalizeFingerprint(state.fingerprint)
   const savedHash = fingerprintHash(savedFp)
   if (!savedHash || state.fingerprintHash !== savedHash) return backup('STATE_INVALID', '上次成功备份记录里的指纹无效，照常备份')
-  if (!localValid) return backup('LOCAL_BACKUP_INVALID', `上次备份文件不可用（${localReason || '未知原因'}），照常备份`)
+  const localRetained = state.localRetained !== false
+  if (localRetained && !localValid) return backup('LOCAL_BACKUP_INVALID', `上次备份文件不可用（${localReason || '未知原因'}），照常备份`)
+  if (!localRetained && !offsiteConfigured) {
+    return backup('OFFSITE_REQUIRED', '上次备份是仅 OSS 备份（本地明文已清理），且当前未配置异地存储，无法确认副本存在，照常备份')
+  }
   if (offsiteConfigured && !offsiteValid) {
     return backup('OFFSITE_NOT_CONFIRMED', `上次备份的异地副本/上传结果未确认（${offsiteReason || '未知原因'}），照常备份`)
   }
@@ -297,7 +306,15 @@ async function cmdCheck () {
   const st = readJson(paths.stateFile)
   const state = st.ok ? st.value : null
   const stateError = st.ok || st.missing ? '' : st.error
-  const local = state?.backup ? inspectLocalBackup(paths.backupDir, state.backup) : { valid: false, reason: '还没有上次成功备份' }
+  let local = { valid: false, reason: '还没有上次成功备份' }
+  if (state?.backup) {
+    if (state.localRetained === false) {
+      // 半小时 OSS-only 通道：上传确认成功后本地明文会被删除，状态由异地对象 + .upload.json 确认
+      local = { valid: true, reason: '' }
+    } else {
+      local = inspectLocalBackup(paths.localArchiveDir, state.backup)
+    }
+  }
   const { configured: offsiteConfigured, hookConfigured } = offsiteConfigFromEnv(env)
   let offsiteValid = true
   let offsiteReason = ''
@@ -375,6 +392,7 @@ async function cmdCommit () {
     backup: name,
     backupAt: new Date(local.mtimeMs).toISOString(),
     backupMtimeMs: local.mtimeMs,
+    localRetained: String(env.WMS_BACKUP_GATE_LOCAL_RETAINED ?? '1').trim() !== '0',
     fingerprint: fp,
     fingerprintHash: fpHash,
     offsite: offsiteInfo,

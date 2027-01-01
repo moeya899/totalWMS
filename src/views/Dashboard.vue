@@ -1,11 +1,12 @@
 <script setup>
-import { computed, ref, defineAsyncComponent } from 'vue'
+import { computed, ref, defineAsyncComponent, onMounted, onBeforeUnmount } from 'vue'
 import { state, actions, isAdmin } from '../stores/useApp.js'
 import DocNoLink from '../components/DocNoLink.vue'
 import InfoTip from '../components/InfoTip.vue'
 import NavIcon from '../components/NavIcon.vue'
 import { STATUS_CLASS } from '../core/format.js'
 import { groupClosingBlockers } from '../core/closeBlockers.js'
+import { businessDateTime } from '../core/time.js'
 
 // 每日报告窗口按需加载：只有点开时才下载 Canvas 渲染代码，不拖慢工作台首屏
 const DailyReportDialog = defineAsyncComponent(() => import('../components/DailyReportDialog.vue'))
@@ -21,6 +22,56 @@ const negativeRows = computed(() => state.negative_rows || [])
 // 为什么不直接用「可用库存」：新定义里可用库存不含在途货，在途多的商品会天天误报。
 const alertRows = computed(() => (state.monitor_rows || []).filter(m => m.alert))
 const blockerGroups = computed(() => groupClosingBlockers(state.closing_blockers))
+// OSS 异地备份：工作台展示每日备份日报（无改动跳过也展示，需管理员点确认才消失）+ 恢复演练提醒。
+const ossStatus = ref(null)
+const ossAcking = ref({})
+let ossTimer = null
+const pendingOssDaily = computed(() => ossStatus.value?.daily?.pending || [])
+const drillNotice = computed(() => ossStatus.value?.drill?.notice || null)
+async function loadOssStatus () {
+  const out = await actions.ossBackupStatus()
+  if (out && out.ok) ossStatus.value = out
+}
+async function ackOssDaily (date) {
+  if (!isAdmin.value || ossAcking.value[date]) return
+  ossAcking.value = { ...ossAcking.value, [date]: true }
+  try {
+    const out = await actions.ackOssDaily(date)
+    if (out) await loadOssStatus()
+  } finally {
+    ossAcking.value = { ...ossAcking.value, [date]: false }
+  }
+}
+onMounted(() => {
+  loadOssStatus()
+  ossTimer = setInterval(loadOssStatus, 60000)
+})
+onBeforeUnmount(() => { if (ossTimer) clearInterval(ossTimer) })
+function fmtOssTime (s) { return s ? (businessDateTime(s) || String(s)) : '—' }
+const OSS_STAGE_LABEL = { gate: '变更核对', dump: '数据库备份', upload: '加密上传 OSS', backup: '备份', exec: '执行脚本', cleanup: '清理临时明文' }
+function ossDailyClass (r) {
+  if (r.status === 'error') return 'error'
+  if (r.status === 'partial') return 'warn'
+  if (r.status === 'ok') return 'success'
+  return 'info'
+}
+function ossDailyText (r) {
+  const e = r.lastError || {}
+  const why = e.message ? `${OSS_STAGE_LABEL[e.stage] || e.stage || '备份'}：${e.message}` : ''
+  if (r.status === 'error') {
+    return `今日 OSS 备份失败 ${r.errorCount} 次${r.backupCount ? `（此前成功 ${r.backupCount} 次）` : ''}${e.at ? `；最近一次 ${fmtOssTime(e.at)}` : ''}。原因：${why || '未知错误'}`
+  }
+  if (r.status === 'partial') {
+    return `今日部分 OSS 备份失败：成功 ${r.backupCount} 次、失败 ${r.errorCount} 次${r.lastSuccessAt ? `；最近成功 ${fmtOssTime(r.lastSuccessAt)}` : ''}${e.at ? `；最近错误 ${fmtOssTime(e.at)}` : ''}。最近错误原因：${why || '未知错误'}`
+  }
+  if (r.status === 'ok') {
+    return `今日有改动，已成功备份到 OSS ${r.backupCount} 次${r.skipCount ? `，无改动跳过 ${r.skipCount} 次` : ''}；最近成功 ${fmtOssTime(r.lastSuccessAt)}${r.latestBackupName ? `，备份 ${r.latestBackupName}` : ''}`
+  }
+  if (r.status === 'skipped') {
+    return `今日数据库无写入变化，未生成新的 OSS 备份（已检查并跳过 ${r.skipCount} 次，最近检查 ${fmtOssTime(r.lastAttemptAt)}）${r.lastSkip?.message ? `。${r.lastSkip.message}` : ''}`
+  }
+  return `今日尚无 OSS 备份记录（最近更新 ${fmtOssTime(r.updatedAt)}）。`
+}
 function scrollToSection (id) {
   if (typeof document === 'undefined') return
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -58,6 +109,27 @@ function goStocktake (locName) {
     </div>
     <div v-if="state.clock_warning" class="notice warn" style="margin-bottom:16px">
       {{ state.clock_warning.text }}
+    </div>
+
+    <div v-if="drillNotice" class="notice" :class="drillNotice.level === 'error' ? 'error' : 'warn'" style="margin-bottom:16px">
+      <strong>{{ drillNotice.title }}</strong>：{{ drillNotice.message }}
+    </div>
+
+    <div v-if="pendingOssDaily.length" class="card" id="wb-oss-daily">
+      <div class="card-head">
+        <h3><NavIcon inline name="warning" /> OSS 异地备份日报 <InfoTip place="left" :width="430">每天汇总 OSS 备份通道：有改动才备份，无改动跳过也会显示；管理员点「确认」后该日日报才消失。当天若出现更严重的备份错误，会重新出现。</InfoTip></h3>
+        <span class="sub">{{ pendingOssDaily.length }} 天待确认</span>
+      </div>
+      <div class="card-body">
+        <div v-for="r in pendingOssDaily" :key="r.date" class="notice" :class="ossDailyClass(r)" style="margin-bottom:10px; display:flex; gap:12px; align-items:flex-start; justify-content:space-between">
+          <div style="min-width:0; white-space:pre-wrap; word-break:break-word; line-height:1.7">
+            <strong>OSS 备份日报 · {{ r.date }}</strong><br>
+            <span>{{ ossDailyText(r) }}</span>
+          </div>
+          <button v-if="isAdmin" class="btn small" :disabled="!!ossAcking[r.date]" @click="ackOssDaily(r.date)">{{ ossAcking[r.date] ? '确认中…' : '确认' }}</button>
+          <span v-else class="sub" style="white-space:nowrap">仅管理员可确认</span>
+        </div>
+      </div>
     </div>
 
     <div class="card wb-alert-card is-warning" id="wb-stock-alerts" v-if="alertRows.length">
