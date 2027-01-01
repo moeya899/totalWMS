@@ -13,7 +13,6 @@ const DailyReportDialog = defineAsyncComponent(() => import('../components/Daily
 const reportOpen = ref(false)
 
 const poolRows = computed(() => state.balance.filter(b => b.po_i || b.oh_i || b.so_i))
-const poolIssue = computed(() => poolRows.value.filter(b => b.po_i !== 0 || b.so_i !== 0).length)
 // v0.18：负库存口径统一为「只看可用库存」。待入库 / 已分配 为负数属正常冲销，不重复报。
 const negRows = computed(() => state.balance.filter(b => b.oh_i < 0).length)
 const negativeRows = computed(() => state.negative_rows || [])
@@ -156,7 +155,7 @@ function goStocktake (locName) {
     <div class="card wb-alert-card is-danger" id="wb-negative-alerts" v-if="negativeRows.length">
       <div class="card-head">
         <h3><NavIcon inline name="warning" /> 负库存提示（可用库存 &lt; 0） <InfoTip place="left">只看可用库存是否为负；待入库数量 / 已分配数量为负属正常冲销，不重复提示。负库存源于货未到先开单或盘亏，补货入库确认后自动转正。</InfoTip></h3>
-        <span class="sub">{{ negativeRows.length }} 条 <InfoTip place="left">允许「货未到先开单」，但后续出库要留意。</InfoTip></span>
+        <span class="sub">{{ negativeRows.length }} 条可用库存小于 0</span>
       </div>
       <div class="card-body tight scroll" style="max-height:300px">
         <table>
@@ -172,15 +171,6 @@ function goStocktake (locName) {
           </tbody>
         </table>
       </div>
-    </div>
-
-    <div class="grid stats wb-kpis">
-      <div class="stat"><div class="label">激活期间 <InfoTip>同一时间只有一个激活期间。</InfoTip></div><div class="value">第 {{ state.period?.seq || '—' }} 期</div></div>
-      <div class="stat"><div class="label">库存条目 商品×库位 <InfoTip>含待入库数量 / 可用库存 / 已分配数量 任一非零。</InfoTip></div><div class="value">{{ poolRows.length }}</div></div>
-      <div class="stat" :class="{ 'is-warning': poolIssue > 0 }"><div class="label">未清条目 <InfoTip>待入库数量 / 已分配数量 不为 0 的条目，盘点前必须清零。</InfoTip></div><div class="value">{{ poolIssue }}</div></div>
-      <div class="stat" :class="{ 'is-warning': state.frozen_loc_ids.length > 0 }"><div class="label">冻结库位 <InfoTip>盘点单生成后禁止新录单。</InfoTip></div><div class="value">{{ state.frozen_loc_ids.length }}</div></div>
-      <div class="stat" :class="{ 'is-danger': state.suspended_count > 0 }"><div class="label">悬置单据 <InfoTip>实物在现场、系统内视作不存在。</InfoTip></div><div class="value">{{ state.suspended_count }}</div></div>
-      <div class="stat" :class="{ 'is-danger': negRows > 0 }"><div class="label">负库存条目 <InfoTip>可用库存小于 0：货未到先开单或盘亏。</InfoTip></div><div class="value">{{ negRows }}</div></div>
     </div>
 
     <div class="card">

@@ -529,4 +529,38 @@ async function submitChangePin () {
     <DocDetailPanel v-if="state.docDetail && state.route !== 'documents'" :no="state.docDetail" />
   </div>
 
+  <!-- 登录页 / 强制改密页上的统一提示弹窗：改密成功等提示必须先在这里（登录之前）显示并被确认，
+       不能留在队列里等用户进入系统后才弹出来（观察者/管理员首次改密后的异常体验修复）。 -->
+  <template v-if="state.dialog && (!state.ready || !state.user || state.mustChangePin)">
+    <div class="mask dialog-mask" :class="state.dialog.severity" @click="bumpDialog"></div>
+    <div ref="dialogBox" class="confirm-box" :class="[state.dialog.severity, { 'has-table': state.dialog.table, 'red-bg': state.dialog.red }]" :role="state.dialog.severity === 'warning' || state.dialog.red ? 'alertdialog' : 'dialog'" aria-modal="true" :aria-label="state.dialog.title">
+      <div class="confirm-head">
+        <span v-if="state.dialog.step" class="tag tag-amber">{{ state.dialog.step }}</span>
+        <h3>{{ state.dialog.title }}</h3>
+      </div>
+      <div class="confirm-body">
+        <p>{{ state.dialog.message }}</p>
+        <div v-if="state.dialog.table" class="confirm-table-wrap">
+          <table class="confirm-table">
+            <thead><tr><th v-for="(h, i) in state.dialog.table.headers" :key="i" :class="{ num: i >= state.dialog.table.numFrom }">{{ h }}</th></tr></thead>
+            <tbody>
+              <tr v-for="(row, ri) in state.dialog.table.rows" :key="ri">
+                <td v-for="(c, ci) in row" :key="ci" :class="{ num: ci >= state.dialog.table.numFrom, neg: c.neg }">{{ c.text }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="state.dialog.table.more" class="hint">…另有 {{ state.dialog.table.more }} 条未列出</p>
+        </div>
+        <ul v-else-if="state.dialog.detail.length"><li v-for="(x, i) in state.dialog.detail" :key="i">{{ x }}</li></ul>
+        <label v-if="state.dialog.checkbox" class="dialog-checkbox">
+          <input type="checkbox" v-model="state.dialog.checkbox.value" /> {{ state.dialog.checkbox.label }}
+        </label>
+      </div>
+      <div class="confirm-foot">
+        <button v-if="!state.dialog.singleButton" class="btn" @click="actions.resolveDialog(false)">{{ state.dialog.cancelText }}</button>
+        <button :class="['btn', state.dialog.danger ? 'danger' : 'primary']" @click="actions.resolveDialog(true)">{{ state.dialog.confirmText }}</button>
+      </div>
+    </div>
+  </template>
+
 </template>

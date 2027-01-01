@@ -38,9 +38,9 @@ check('主按钮为单一实心强调色，次级/危险按钮降权，不存在
 check('登录品牌页保持独立表达，不被工作区去装饰规则误伤', /\.auth-hero/.test(read('src/virtuosa-login.css')) && !/\.auth-hero/.test(wms) && /class="auth-stage"/.test(app))
 
 check('工作台取消 326px 品牌 Hero，首屏头部改为紧凑工作台标题', !/dashboard-hero|库存清楚，节奏从容/.test(dashboard) && /class="wb-head"/.test(dashboard) && /\.wb-title h1\s*\{[\s\S]{0,220}font-size: 26px/.test(wms))
-check('真实告警先于中性 KPI 出现在工作台 DOM 中', dashboard.indexOf('id="wb-stock-alerts"') > 0 && dashboard.indexOf('id="wb-stock-alerts"') < dashboard.indexOf('wb-kpis'))
+check('工作台已移除 6 个概览方块（wb-kpis），保留库存不足/负库存告警列表', !/wb-kpis/.test(dashboard) && !/poolIssue/.test(dashboard) && /id="wb-stock-alerts"/.test(dashboard) && /id="wb-negative-alerts"/.test(dashboard))
 check('工作台主按钮为「查看库存不足」，每日报告降为次级按钮', /class="btn primary"[^>]*>查看库存不足/.test(dashboard) && /class="btn wb-report"[^>]*>生成每日报告/.test(dashboard))
-check('KPI 改为中性紧凑指标带：默认表面无渐变、无色相轮换、异常才着色', /\.wb-kpis \.stat \{ min-height: 76px/.test(wms) && /:class="\{ 'is-warning': poolIssue > 0 \}"/.test(dashboard) && /:class="\{ 'is-danger': negRows > 0 \}"/.test(dashboard) && !/nth-child\((?:6n|4n)\+/.test(night + day + mnight + mday + wms + wmsm))
+check('负库存仅在存在时按告警卡片列示，无负库存时不渲染', /class="card wb-alert-card is-danger" id="wb-negative-alerts" v-if="negativeRows\.length"/.test(dashboard) && /负库存提示（可用库存 &lt; 0）/.test(dashboard) && /negativeRows\.length/.test(dashboard))
 check('旧统计卡渐变/光晕已从主题层移除，统计基础样式为实色', /\.stat, \.grid\.stats \.stat\s*\{[\s\S]{0,420}background: #13223a;[\s\S]{0,160}box-shadow: none/.test(night) && /html\[data-theme="light"\] \.stat, html\[data-theme="light"\] \.grid\.stats \.stat\s*\{[\s\S]{0,180}background: #ffffff/.test(day))
 check('移动总览仅在数量 > 0 时动态启用 warn / bad，0 值保持中性', /:class="\{ warn: alertRows\.length > 0, 'is-clickable'/.test(overview) && /:class="\{ bad: negativeRows\.length > 0, 'is-clickable'/.test(overview) && !/class="m-stat (?:warn|bad)"/.test(overview))
 check('移动统计卡与日报入口改为中性实色/普通入口行，不再整卡粉彩或极光', /\.m-stat, \.ma-stat\s*\{[\s\S]{0,260}background: #13223a;[\s\S]{0,160}box-shadow: none/.test(mnight) && /\.m-dr-entry\s*\{[\s\S]{0,420}background: var\(--wms-surface-2\);[\s\S]{0,160}background-image: none/.test(wmsm))

@@ -2,7 +2,7 @@
 
 面向小型仓储团队的开源仓储管理系统：**Vue 3 + Vite 前端、Node.js 单体后端、PostgreSQL 数据库**，一个进程同时提供 API 与构建后的静态页面，可直接部署在 Nginx + HTTPS 之后。仓库同时提供桌面浏览器与移动端 Web 界面，并配套一个独立的 Android WebView 壳工程（见文末）。
 
-> 当前版本：`1.0.84`（以 `package.json` 为准）。采用 [MIT License](./LICENSE)。
+> 当前版本：`1.0.85`（以 `package.json` 为准）。采用 [MIT License](./LICENSE)。
 
 ## 部署方式速览
 

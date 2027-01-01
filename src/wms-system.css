@@ -1089,9 +1089,6 @@ html[data-theme] body .shell .wb-context .wb-meta { color: var(--wms-text-3); fo
 html[data-theme] body .shell .wb-tools { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 html[data-theme] body .shell .wb-tools .btn { min-height: 34px; font-size: 13px; }
 html[data-theme] body .shell .wb-report { color: var(--wms-text-2); }
-html[data-theme] body .shell .wb-kpis { margin-bottom: 14px !important; }
-html[data-theme] body .shell .wb-kpis .stat { min-height: 76px; padding: 11px 14px 10px; }
-html[data-theme] body .shell .wb-kpis .stat .value { font-size: 26px; margin-top: 3px; }
 html[data-theme] body .shell .wb-alert-card { scroll-margin-top: 70px; }
 html[data-theme] body .shell .wb-alert-card .card-head { background: var(--wms-header-bg); }
 html[data-theme] body .shell .wb-alert-card.is-warning .card-head h3 { color: var(--wms-warning); }
@@ -1205,6 +1202,9 @@ html[data-theme] body .shell .period-page .kv { margin: 0; }
 
 /* ---------- Stocktake workspace ---------- */
 html[data-theme] body .shell .workspace { grid-template-columns: 236px minmax(0, 1fr); gap: 14px; align-items: start; }
+html[data-theme] .shell .stk-anchor-card { margin: 0 0 18px; }
+html[data-theme] .shell .stk-anchor-list { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+html[data-theme] .shell .stk-anchor-chip { padding: 4px 10px; border-radius: 4px; font-size: 12.5px; line-height: 1.5; }
 html[data-theme] body .shell .loc-rail {
   position: sticky;
   top: 72px;

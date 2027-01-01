@@ -246,6 +246,24 @@ function fillBookQty () {
       </div>
     </div>
 
+    <div class="card stk-anchor-card">
+      <div class="card-head">
+        <h3>关期锚定完整性 <InfoTip place="left" :width="420">每个启用库位须有一张已确认盘点单（实盘数可为 0），否则拒绝关期。绿色 = 已确认盘点单；黄色 = 尚无已确认盘点单（没有盘点单，或只有草稿尚未确认）。期间中途新增的库位也必须补一张已确认盘点单。</InfoTip></h3>
+        <span class="sub">{{ confirmedCount === cards.length ? '全部库位已确认，可以进入「期间」页结账' : `已确认 ${confirmedCount} / ${cards.length}，尚缺 ${cards.length - confirmedCount} 张` }}</span>
+      </div>
+      <div class="card-body">
+        <div v-if="cards.length" class="stk-anchor-list" role="list" aria-label="各库位盘点单状态">
+          <span
+            v-for="c in cards" :key="c.loc.id" role="listitem"
+            class="tag stk-anchor-chip"
+            :class="c.take?.status === 'confirmed' ? 'tag-green' : 'tag-amber'"
+            :title="c.take?.status === 'confirmed' ? '已确认盘点单' : (c.take ? '已有盘点草稿，尚未确认' : '尚无盘点单')"
+          >{{ c.take?.status === 'confirmed' ? '✓ ' : '' }}{{ c.loc.name }}<template v-if="c.take && c.take.status !== 'confirmed'">（草稿）</template></span>
+        </div>
+        <div v-else class="muted">暂无启用库位</div>
+      </div>
+    </div>
+
     <div class="workspace">
       <!-- 左：库位导航 -->
       <div class="loc-rail">
@@ -423,16 +441,5 @@ function fillBookQty () {
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-head"><h3>关期锚定完整性</h3></div>
-      <div class="card-body">
-        <div v-if="cards.every(c => c.take?.status === 'confirmed')" class="notice info" style="margin:0">✓ 每个启用库位恰好一张已确认盘点单，可以进入「期间」页结账。</div>
-        <div v-else class="notice warn" style="margin:0">
-          尚缺 {{ cards.filter(c => c.take?.status !== 'confirmed').length }} 张：
-          <span v-for="c in cards.filter(x => x.take?.status !== 'confirmed')" :key="c.loc.id" class="pill">{{ c.loc.name }}</span>
-          <InfoTip place="left" :width="380">期间中途新增的库位也必须补一张已确认盘点单（实盘数可为 0），否则拒绝关期。</InfoTip>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
