@@ -17,7 +17,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const gate = await import(pathToFileURL(path.join(ROOT, 'deploy', 'backup-change-gate.mjs')).href)
 const {
   sha256Hex, shanghaiClock, parseGateConfig, normalizeFingerprint, fingerprintHash,
-  evaluateGateDecision, inspectLocalBackup, inspectOffsite
+  evaluateGateDecision, inspectLocalBackup, inspectOffsite, FINGERPRINT_SQL, GATE_VERSION
 } = gate
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'wms-backup-gate-check-'))
@@ -28,11 +28,16 @@ function check (name, cond, detail = '') {
   if (cond) { pass++; console.log('PASS ' + name) } else { fail++; console.log('FAIL ' + name + (detail ? ' :: ' + detail : '')) }
 }
 
-const BASE_FP = { statsReset: '2027-01-01T00:00:00.000Z', dml: ['10', '20', '30'], relfp: 'a'.repeat(32) }
+const BASE_FP = {
+  statsReset: '2027-01-01T00:00:00.000Z',
+  dml: ['10', '20', '30'],
+  relfp: 'a'.repeat(32),
+  metaHash: 'e'.repeat(32)
+}
 function fpWith (patch = {}) { return { ...BASE_FP, ...patch } }
 function stateWith (fp, mtimeMs, extra = {}) {
   return {
-    version: 1,
+    version: GATE_VERSION,
     backup: 'wms-20270101-120000-000-cron.dump',
     backupAt: new Date(mtimeMs).toISOString(),
     backupMtimeMs: mtimeMs,
@@ -82,6 +87,9 @@ check('relfilenode 指纹变化（TRUNCATE/DDL 重写）→ 备份', d.action ==
 
 d = decide({ currentFp: fpWith({ statsReset: '2027-01-02T00:00:00.000Z' }) })
 check('stats_reset 变化 → 备份', d.action === 'backup' && d.code === 'FINGERPRINT_CHANGED')
+
+d = decide({ currentFp: fpWith({ metaHash: 'f'.repeat(32) }) })
+check('meta 业务配置内容变化 → 备份', d.action === 'backup' && d.code === 'FINGERPRINT_CHANGED')
 
 d = decide({ state: null })
 check('首次运行无状态 → 备份', d.action === 'backup' && d.code === 'NO_STATE')
@@ -155,9 +163,21 @@ check('非法配置回退默认值', cfg.enabled === false && cfg.forceHour === 
 
 check('指纹规范化：dml 数字转字符串', normalizeFingerprint({ ...BASE_FP, dml: [1, 2, 3] })?.dml.join(',') === '1,2,3')
 check('指纹规范化：拒绝非法 relfp', normalizeFingerprint({ ...BASE_FP, relfp: 'not-md5' }) === null)
+check('指纹规范化：拒绝非法 metaHash', normalizeFingerprint({ ...BASE_FP, metaHash: 'not-md5' }) === null)
+check('指纹规范化：拒绝缺少 metaHash 的旧指纹', normalizeFingerprint({ statsReset: BASE_FP.statsReset, dml: BASE_FP.dml, relfp: BASE_FP.relfp }) === null)
 check('指纹规范化：拒绝缺失字段', normalizeFingerprint({ statsReset: 'x', dml: ['1', '2'] }) === null)
 check('指纹哈希对 dml 变化敏感', fingerprintHash(BASE_FP) !== fingerprintHash(fpWith({ dml: ['10', '20', '31'] })))
-check('指纹哈希对键顺序不敏感', fingerprintHash(BASE_FP) === fingerprintHash({ relfp: BASE_FP.relfp, dml: [...BASE_FP.dml], statsReset: BASE_FP.statsReset }))
+check('指纹哈希对 metaHash 变化敏感', fingerprintHash(BASE_FP) !== fingerprintHash(fpWith({ metaHash: 'f'.repeat(32) })))
+check('指纹哈希对键顺序不敏感', fingerprintHash(BASE_FP) === fingerprintHash({ metaHash: BASE_FP.metaHash, relfp: BASE_FP.relfp, dml: [...BASE_FP.dml], statsReset: BASE_FP.statsReset }))
+
+// 变更指纹范围：只统计业务表 + 业务配置内容，排除登录会话/审计/运维心跳
+check('指纹 SQL：业务表 DML 统计排除 sessions / audit_log / meta',
+  /FROM pg_stat_user_tables st[\s\S]*?st\.relname NOT IN \('sessions', 'audit_log', 'meta'\)/.test(FINGERPRINT_SQL))
+check('指纹 SQL：relfilenode 统计排除 sessions / audit_log / meta',
+  /c\.relname NOT IN \('sessions', 'audit_log', 'meta'\)/.test(FINGERPRINT_SQL))
+check('指纹 SQL：meta 内容指纹排除 last_seen_at / last_auto_backup_date',
+  /FROM meta[\s\S]*?key NOT IN \('last_seen_at', 'last_auto_backup_date'\)/.test(FINGERPRINT_SQL))
+check('指纹版本已升级为 2（旧版全库指纹状态会重新建立一次基线）', GATE_VERSION === 2)
 
 // ── 3. 本地备份 / 异地对象检查（临时目录）──────────────────────
 const BK = path.join(TMP, 'backups')

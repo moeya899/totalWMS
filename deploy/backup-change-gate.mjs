@@ -19,9 +19,13 @@
 //                                    OSS-only 半小时通道的 BACKUP_DIR 是临时目录，需把它指向每天本地备份目录
 //   WMS_BACKUP_GATE_LOCAL_RETAINED   仅 commit 使用：0 表示本次备份上传成功后本地明文会被删除（状态记 localRetained=false）
 //
-// 指纹 = pg_stat_database 的 tup_inserted/updated/deleted + stats_reset
-//        + 用户表 (oid, relfilenode, relpersistence) 聚合 md5。
-//       只读查询不增加元组计数；INSERT/UPDATE/DELETE/DDL 会增加；TRUNCATE/重写换 relfilenode。
+// 指纹 = 业务表（排除 sessions / audit_log / meta）的 pg_stat_user_tables 增删改计数
+//        + 业务表 (oid, relfilenode, relpersistence) 聚合 md5
+//        + meta 中业务配置内容 md5（排除 last_seen_at / last_auto_backup_date 两个运维心跳键）
+//        + stats_reset。
+//       只读查询不增加元组计数；业务表 INSERT/UPDATE/DELETE/DDL 会增加；TRUNCATE/重写换 relfilenode。
+//       登录会话续期（sessions.last_active_at）、登录/退出/日报确认审计（audit_log）、
+//       访问心跳（meta.last_seen_at）虽然会写库，但不代表业务数据变化，明确排除。
 //       指纹在 pg_dump 开始前截取，备份期间的新写入会让下一轮判定为“有变化”（宁可多备，不漏备）。
 // ============================================================
 import fs from 'node:fs'
@@ -34,7 +38,11 @@ const HOUR_MS = 60 * 60 * 1000
 export const GATE_STATE_FILE = '.backup-change-gate.json'
 export const GATE_PENDING_FILE = '.backup-change-gate.pending.json'
 export const GATE_RESULT_FILE = '.backup-change-gate.result.json'
-export const GATE_VERSION = 1
+export const GATE_VERSION = 2
+// 只记录登录会话/审计/运维心跳的表，不计入“业务数据变更”指纹。
+export const GATE_EXCLUDED_TABLES = ['sessions', 'audit_log', 'meta']
+// meta 里只用于访问心跳/备份认领的键，不参与业务配置内容指纹。
+export const GATE_IGNORED_META_KEYS = ['last_seen_at', 'last_auto_backup_date']
 export const EXIT_BACKUP = 0
 export const EXIT_SKIP = 10
 export const EXIT_ERROR = 1
@@ -94,12 +102,13 @@ export function shanghaiClock (ms) {
 
 export function normalizeFingerprint (fp) {
   if (!fp || typeof fp !== 'object') return null
-  if (typeof fp.statsReset !== 'string' || typeof fp.relfp !== 'string') return null
+  if (typeof fp.statsReset !== 'string' || typeof fp.relfp !== 'string' || typeof fp.metaHash !== 'string') return null
   if (!Array.isArray(fp.dml) || fp.dml.length !== 3) return null
   const dml = fp.dml.map(x => String(x))
   if (dml.some(x => !/^\d+$/.test(x))) return null
   if (!/^[0-9a-f]{32}$/.test(fp.relfp)) return null
-  return { statsReset: fp.statsReset, dml, relfp: fp.relfp }
+  if (!/^[0-9a-f]{32}$/.test(fp.metaHash)) return null
+  return { statsReset: fp.statsReset, dml, relfp: fp.relfp, metaHash: fp.metaHash }
 }
 
 export function fingerprintHash (fp) {
@@ -110,7 +119,7 @@ export function fingerprintHash (fp) {
 
 export const FINGERPRINT_SQL = `
 WITH s AS (
-  SELECT stats_reset, tup_inserted, tup_updated, tup_deleted
+  SELECT stats_reset
   FROM pg_stat_database
   WHERE datname = current_database()
 ), t AS (
@@ -121,13 +130,27 @@ WITH s AS (
     AND n.nspname NOT IN ('pg_catalog', 'information_schema')
     AND n.nspname NOT LIKE 'pg_toast%'
     AND n.nspname NOT LIKE 'pg_temp%'
+    AND c.relname NOT IN ('sessions', 'audit_log', 'meta')
+), d AS (
+  SELECT coalesce(sum(st.n_tup_ins), 0)::text AS ins,
+         coalesce(sum(st.n_tup_upd), 0)::text AS upd,
+         coalesce(sum(st.n_tup_del), 0)::text AS del
+  FROM pg_stat_user_tables st
+  WHERE st.schemaname NOT LIKE 'pg_%'
+    AND st.schemaname <> 'information_schema'
+    AND st.relname NOT IN ('sessions', 'audit_log', 'meta')
+), m AS (
+  SELECT md5(coalesce(string_agg(key || '=' || value, chr(10) ORDER BY key), '')) AS metahash
+  FROM meta
+  WHERE key NOT IN ('last_seen_at', 'last_auto_backup_date')
 )
 SELECT json_build_object(
   'statsReset', coalesce(to_char(s.stats_reset AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), ''),
-  'dml', json_build_array(s.tup_inserted::text, s.tup_updated::text, s.tup_deleted::text),
-  'relfp', t.relfp
+  'dml', json_build_array(d.ins, d.upd, d.del),
+  'relfp', t.relfp,
+  'metaHash', m.metahash
 )::text AS fingerprint
-FROM s, t
+FROM s, t, d, m
 `
 
 /** 读取当前数据库的变更指纹（只读查询）。连接/查询失败即抛错，由调用方按“照常备份”处理。 */
@@ -266,7 +289,7 @@ export function evaluateGateDecision ({
   if (offsiteConfigured && !offsiteValid) {
     return backup('OFFSITE_NOT_CONFIRMED', `上次备份的异地副本/上传结果未确认（${offsiteReason || '未知原因'}），照常备份`)
   }
-  if (savedHash !== curHash) return backup('FINGERPRINT_CHANGED', '自上次成功备份以来数据库有写入变化')
+  if (savedHash !== curHash) return backup('FINGERPRINT_CHANGED', '自上次成功备份以来业务数据有写入变化')
   const backupMs = Number(state.backupMtimeMs)
   if (!Number.isFinite(backupMs) || backupMs <= 0) return backup('STATE_INVALID', '上次成功备份记录缺少合法时间，照常备份')
   const ageMs = nowMs - backupMs
@@ -284,7 +307,7 @@ export function evaluateGateDecision ({
   return {
     action: 'skip',
     code: 'UNCHANGED',
-    message: `自 ${state.backupAt} 的成功备份 ${state.backup} 以来数据库无写入（距上次 ${ageH.toFixed(2)} 小时，未到每天 ${forceHH}:00 强制备份时段），跳过本次备份`
+    message: `自 ${state.backupAt} 的成功备份 ${state.backup} 以来业务数据无写入（不含登录会话/审计心跳；距上次 ${ageH.toFixed(2)} 小时，未到每天 ${forceHH}:00 强制备份时段），跳过本次备份`
   }
 }
 

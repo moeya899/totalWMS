@@ -2,7 +2,7 @@
 
 面向小型仓储团队的开源仓储管理系统：**Vue 3 + Vite 前端、Node.js 单体后端、PostgreSQL 数据库**，一个进程同时提供 API 与构建后的静态页面，可直接部署在 Nginx + HTTPS 之后。仓库同时提供桌面浏览器与移动端 Web 界面，并配套一个独立的 Android WebView 壳工程（见文末）。
 
-> 当前版本：`1.0.85`（以 `package.json` 为准）。采用 [MIT License](./LICENSE)。
+> 当前版本：`1.0.86`（以 `package.json` 为准）。采用 [MIT License](./LICENSE)。
 
 ## 部署方式速览
 
@@ -253,7 +253,7 @@ sudo systemctl reload nginx
 ```
 
 - **每天 03:00 本地备份**：`deploy/backup-daily.mjs` 调 `backup.sh`，本地 `backups/` 生成 `.dump` 保留 45 天（永不删最新一份），同时流式 AES-256-GCM 加密上传 OSS；随后写当天 OSS 备份日报并刷新 OSS 占用。
-- **每 30 分钟 OSS-only 通道**：`deploy/backup-intraday.mjs` 用临时 `BACKUP_DIR`（系统临时目录，上传确认后立即删除）调 `backup.sh`。先经变更闸门：**数据库自上次成功备份以来没有写入就跳过（不 dump、不上传）**；有写入才 `pg_dump` → 全量校验 → 加密上传 OSS → 记录指纹 → 立即删除本地明文。本地不保留 45 天副本；本地加密暂存由 `WMS_OFFSITE_RETENTION_DAYS` 控制（建议 2–3 天，长期留存只在 OSS 生命周期）。闸门用 `pg_stat_database` 的 `tup_inserted/tup_updated/tup_deleted`、`stats_reset` 和用户表 `relfilenode` 指纹：只读查询、checkpoint、autovacuum 不触发；INSERT/UPDATE/DELETE/DDL、TRUNCATE/表重写会触发。任何核对异常、状态缺失、备份/上传失败都按「照常备份」处理；界面「备份到服务器」与恢复前留底不受闸门影响。状态文件（`.backup-change-gate*.json` 等）在实例状态目录，不写进 OSS。可调环境变量：`WMS_BACKUP_CHANGE_GATE=0` 关闭；`WMS_BACKUP_FORCE_HOUR`（默认 3）；`WMS_BACKUP_FORCE_MAX_AGE_HOURS`（默认 24）。
+- **每 30 分钟 OSS-only 通道**：`deploy/backup-intraday.mjs` 用临时 `BACKUP_DIR`（系统临时目录，上传确认后立即删除）调 `backup.sh`。先经变更闸门：**业务数据自上次成功备份以来没有写入就跳过（不 dump、不上传）**；有写入才 `pg_dump` → 全量校验 → 加密上传 OSS → 记录指纹 → 立即删除本地明文。本地不保留 45 天副本；本地加密暂存由 `WMS_OFFSITE_RETENTION_DAYS` 控制（建议 2–3 天，长期留存只在 OSS 生命周期）。闸门按业务范围统计：业务表（排除 `sessions`、`audit_log`、`meta`）的 `pg_stat_user_tables` 增删改计数、业务表 `relfilenode`、`meta` 业务配置内容（排除 `last_seen_at`、`last_auto_backup_date`）与 `stats_reset`。只读查询、checkpoint、autovacuum 不触发；登录会话续期（`sessions.last_active_at`）、登录/退出/日报确认审计（`audit_log`）与访问心跳（`meta.last_seen_at`）不算业务写入；业务表 INSERT/UPDATE/DELETE/DDL、TRUNCATE/表重写、业务配置变更会触发。任何核对异常、状态缺失、备份/上传失败都按「照常备份」处理；界面「备份到服务器」与恢复前留底不受闸门影响。状态文件（`.backup-change-gate*.json` 等）在实例状态目录，不写进 OSS。可调环境变量：`WMS_BACKUP_CHANGE_GATE=0` 关闭；`WMS_BACKUP_FORCE_HOUR`（默认 3）；`WMS_BACKUP_FORCE_MAX_AGE_HOURS`（默认 24）。
 - **OSS 备份日报 / 工作台通知 / 恢复演练**：每次备份检查都会记录 `.oss-daily/<日期>.json`（成功/无改动跳过/失败原因）；工作台展示未确认的每日 OSS 备份情况（即使无改动跳过也展示），管理员点「确认」后消失（当天出现更严重错误会重新出现）。`.oss-usage.json` 在每次备份检查后由 `ossutil api list-objects-v2` 刷新（最新备份时间 / OSS 已有备份份数 / 对象数与总大小），「日志与备份」页的「OSS 对象存储备份」区展示。恢复演练每半月（1 日、16 日 04:10）自动执行并写 `.last-restore-drill.json`；工作台在缺失、失败或临近/超过演练周期时提醒。
 
 - 脚本会自动挑选可执行的最新版 `pg_dump`/`pg_restore`；机器上装有多版本 PostgreSQL 时建议显式设置 `WMS_PG_BIN=/usr/lib/postgresql/16/bin`。
