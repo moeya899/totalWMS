@@ -68,7 +68,7 @@ check('已删除全站顶部标语 div（让每一件库存… / Operations in s
 check('已删除整块页面底部站点页脚 DOM；登录页备案 icp 不属于站点页脚', !/site-footer|footer-inner|footer-bottom|footer-brand|footer-col|footer-status/.test(app))
 check('侧栏底栏：版权行与口号已移除，只留安卓下载 + 开源两枚同款窄按钮；角色标识移到右上角；收起态隐藏按钮文字',
   !/side-foot-note/.test(app) && !/side-foot-copy/.test(app) && !/© \{\{ currentYear \}\} VIRTUOSA/.test(app) &&
-  /class="apk-dl side-link"/.test(app) && /class="repo-link side-link"/.test(app) && /已开源/.test(app) &&
+  /class="apk-dl side-link"/.test(app) && /class="repo-link side-link"/.test(app) && /代码已开源<\/span>/.test(app) &&
   /github\.com\/moeya899\/totalWMS/.test(app) &&
   /\.side-foot \.side-link-list\s*\{[^}]*flex-direction:\s*column;/.test(wms) &&
   /\.side-foot \.side-link-list\s*\{[^}]*width:\s*150px;/.test(wms) &&

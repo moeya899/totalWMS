@@ -17,7 +17,7 @@ const appVersion = APP_VERSION ? `v${APP_VERSION}` : 'v1.0'
 // 固定文件名、不带版本号：网页与安卓壳各自独立发版，链接不随网页版本漂移；
 // 装到手机上的是哪个版本，以 APK 自己的 versionName 为准（系统「应用信息」可见）。
 const apkUrl = encodeURI('/downloads/VIRTUOSA_-手机端.apk')
-// 开源仓库内置的公开地址：底栏“已开源”入口直达；仓库内不含任何密钥或私有配置。
+// 开源仓库内置的公开地址：底栏“代码已开源”入口直达；仓库内不含任何密钥或私有配置。
 const repoUrl = 'https://github.com/moeya899/totalWMS'
 // 备案信息属于部署主体，由环境变量注入；开源仓库不内置任何真实备案号。
 const icpNumber = import.meta.env.VITE_ICP_NUMBER || ''
@@ -73,7 +73,6 @@ const Masters = lazy(() => import('./views/Masters.vue'))
 const Permissions = lazy(() => import('./views/Permissions.vue'))
 const Assets = lazy(() => import('./views/Assets.vue'))
 const Logs = lazy(() => import('./views/Logs.vue'))
-const Thanks = lazy(() => import('./views/Thanks.vue'))
 
 // 侧边栏：单据 / 库存管理 / 高级功能为可展开分组，点一级展开子模块，点子项切换页面。
 // 高级功能分组对管理员与观察者都开放；首次进入仅做一次「谨慎使用」提醒，具体写操作仍按角色前后端双重限制。
@@ -101,9 +100,7 @@ const NAV = [
     { key: 'period-close', label: '结账开期', icon: 'transfer', comp: PeriodClose },
     { key: 'permissions', label: '权限', icon: 'lock', comp: Permissions },
     { key: 'logs', label: '日志与备份', icon: 'logs', comp: Logs }
-  ] },
-  // 感谢页：只读、无权限门槛，管理员与观察者都能看；数据在 core/ossCredits.js
-  { key: 'thanks', label: '感谢', short: '感谢', icon: 'heart', comp: Thanks }
+  ] }
 ]
 // 所有可跳转的叶子视图（含分组首个 key 指向的 comp），供 hash 同步 / 详情面板判断
 const LEAF = NAV.flatMap(n => n.children || [n])
@@ -430,9 +427,9 @@ async function submitChangePin () {
             <svg class="apk-dl-icon side-link-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 0 0-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67a.643.643 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.81 10.81 0 0 0 1 18h22a10.81 10.81 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z" /></svg>
             <span class="apk-dl-text side-link-text">安卓版下载</span>
           </a>
-          <a class="repo-link side-link" :href="repoUrl" target="_blank" rel="noopener noreferrer" title="已开源 · GitHub 仓库">
+          <a class="repo-link side-link" :href="repoUrl" target="_blank" rel="noopener noreferrer" title="代码已开源 · GitHub 仓库">
             <svg class="repo-link-icon side-link-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" /></svg>
-            <span class="side-link-text">已开源</span>
+            <span class="side-link-text">代码已开源</span>
           </a>
         </div>
       </div>

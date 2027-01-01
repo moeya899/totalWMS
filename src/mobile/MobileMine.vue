@@ -1,8 +1,7 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { state, actions } from '../stores/useApp'
 import { businessDateKey } from '../core/time.js'
-import MobileThanks from './MobileThanks.vue'
 
 const roleText = computed(() => state.user?.role === 'admin' ? '管理员' : '观察者')
 const periodText = computed(() => state.period ? `第 ${state.period.seq} 期` : '无激活期间')
@@ -11,8 +10,6 @@ const periodRange = computed(() => {
   if (!p) return ''
   return `${businessDateKey(p.start_at)} ~ ${p.end_at ? businessDateKey(p.end_at) : '至今'}`
 })
-// 感谢弹层：全屏只读页，数据与电脑端感谢页同源（core/ossCredits.js）
-const showThanks = ref(false)
 </script>
 
 <template>
@@ -38,11 +35,6 @@ const showThanks = ref(false)
       </div>
     </div>
 
-    <div class="m-sec-title">关于</div>
-    <button class="m-btn wide" @click="showThanks = true">感谢</button>
-
-    <button class="m-btn danger wide m-mine-logout" @click="actions.confirmLogout()">退出登录</button>
-
-    <MobileThanks v-if="showThanks" @close="showThanks = false" />
-  </div>
+<button class="m-btn danger wide m-mine-logout" @click="actions.confirmLogout()">退出登录</button>
+</div>
 </template>
