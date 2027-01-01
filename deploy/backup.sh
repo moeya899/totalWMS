@@ -1,6 +1,6 @@
 #!/bin/bash
-# 云端每日备份：pg_dump 逻辑备份 → 可选 AES-256-GCM 加密异地副本 → 健康检查。
-# 用法：crontab -e 加入  0 3 * * * /opt/warehouse-cloud/deploy/backup.sh >> /var/log/wms-backup.log 2>&1
+# 云端定时备份：变更闸门核对（无写入则跳过；每天 03:00 强制一份）→ pg_dump 逻辑备份 → 可选 AES-256-GCM 加密异地副本 → 健康检查。
+# 用法：crontab -e 加入  */30 * * * * flock -n /run/lock/wms-backup.lock /opt/warehouse-cloud/deploy/backup.sh >> /var/log/wms-backup.log 2>&1
 #
 # 注意：应用本身已内置 45 天留存清理（createBackup 成功后就执行一次，启动时也执行一次），
 # 所以本脚本不再自己做 find -delete——两套天数写在不同地方，早晚会打架。
@@ -57,9 +57,10 @@ BACKUP_DIR="${BACKUP_DIR:-$(env_value BACKUP_DIR)}"
 BACKUP_DIR="${BACKUP_DIR:-/opt/warehouse-cloud/backups}"
 # 从同一份受保护 env 文件读取运维可选配置；不 source，避免执行任意 shell。未配置项保持空。
 for k in BACKUP_RETENTION_DAYS WMS_INSTANCE_STATE_DIR WMS_OFFSITE_DIR WMS_OFFSITE_KEY_FILE \
-  WMS_OFFSITE_RETENTION_DAYS WMS_OFFSITE_UPLOAD_CMD WMS_OFFSITE_UPLOAD_TIMEOUT_MS \
+  WMS_OFFSITE_RETENTION_DAYS WMS_OFFSITE_UPLOAD_CMD WMS_OFFSITE_UPLOAD_ARGV_JSON WMS_OFFSITE_UPLOAD_TIMEOUT_MS \
   WMS_BACKUP_TIMEOUT_MS WMS_BACKUP_MAX_AGE_HOURS WMS_BACKUP_MIN_FREE_MB WMS_BACKUP_MIN_FREE_PERCENT \
-  WMS_OFFSITE_MAX_AGE_HOURS WMS_DRILL_MAX_AGE_DAYS WMS_DRILL_REQUIRED; do
+  WMS_OFFSITE_MAX_AGE_HOURS WMS_DRILL_MAX_AGE_DAYS WMS_DRILL_REQUIRED \
+  WMS_BACKUP_CHANGE_GATE WMS_BACKUP_FORCE_HOUR WMS_BACKUP_FORCE_MAX_AGE_HOURS; do
   if [ -z "${!k:-}" ]; then
     v=$(env_value "$k" || true)
     if [ -n "$v" ]; then export "$k=$v"; fi
@@ -68,27 +69,58 @@ done
 mkdir -p "$BACKUP_DIR"
 export BACKUP_DIR
 
-# 用应用中自带的 pg_dump 逻辑备份（与界面「备份到服务器」同源）。
-# 类型记作 cron：界面里显示为「定时任务备份（旧脚本）」——正式的三类是
-# 登录自动备份 / 用户手动备份 / 恢复前留底备份，脚本这条属于历史遗留通道。
-# 留存清理由 createBackup 内部执行（45 天），这里不再重复处理。
 cd "$APP_DIR"
-node -e '
+
+# 备份「变更闸门」：先核对自上次成功备份以来数据库有没有写入。
+# 只作用于本 cron 通道；界面「备份到服务器」与恢复前留底走应用接口，永不跳过。
+# 退出码：0=需要备份（已写 pending 指纹），10=无改动可跳过，其余=核对异常（照常备份，宁可多备）。
+GATE_STATE_DIR="${WMS_INSTANCE_STATE_DIR:-$BACKUP_DIR}"
+mkdir -p "$GATE_STATE_DIR"
+export WMS_BACKUP_RESULT_FILE="$GATE_STATE_DIR/.backup-change-gate.result.json"
+rm -f "$WMS_BACKUP_RESULT_FILE" "$GATE_STATE_DIR/.backup-change-gate.pending.json"
+set +e
+node deploy/backup-change-gate.mjs check
+GATE_RC=$?
+set -e
+
+if [ "$GATE_RC" -eq 10 ]; then
+  echo "$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')（上海时间）备份任务：数据未变化，本次跳过生成备份"
+else
+  if [ "$GATE_RC" -ne 0 ]; then
+    echo "变更核对异常（退出码 $GATE_RC），为安全起见照常备份" >&2
+  fi
+
+  # 用应用中自带的 pg_dump 逻辑备份（与界面「备份到服务器」同源）。
+  # 类型记作 cron：界面里显示为「定时任务备份（旧脚本）」——正式的三类是
+  # 登录自动备份 / 用户手动备份 / 恢复前留底备份，脚本这条属于历史遗留通道。
+  # 留存清理由 createBackup 内部执行（45 天），这里不再重复处理。
+  node -e '
 import("./server/backup.js").then(async m => {
   const t = await import("./src/core/time.js");
+  const fs = await import("node:fs");
   const b = await m.createBackup("cron");
   const c = m.cleanupExpiredBackups();
+  if (process.env.WMS_BACKUP_RESULT_FILE) {
+    fs.writeFileSync(process.env.WMS_BACKUP_RESULT_FILE, JSON.stringify({ name: b.name, size: b.size, mtime: b.mtime }), { mode: 0o600 });
+  }
   console.log(t.businessDateTime(new Date()), "（上海时间）备份完成", b.name, b.size, "清理", c.removed.length);
 }).catch(e => { console.error(e); process.exit(1); })
 '
 
-# 加密异地副本：WMS_OFFSITE_DIR 必须已挂载/真实存在，WMS_OFFSITE_KEY_FILE 指向32字节密钥文件。
-# 未配置时跳过并明确提示；随后健康检查以 exit 1 warning 提醒尚未具备异地副本。
-if [ -n "${WMS_OFFSITE_DIR:-}" ]; then
-  echo "加密异地副本：$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')"
-  node deploy/backup-offsite.mjs --latest
-else
-  echo "尚未配置 WMS_OFFSITE_DIR，本次未生成加密异地副本" >&2
+  # 加密异地副本：WMS_OFFSITE_DIR 必须已挂载/真实存在，WMS_OFFSITE_KEY_FILE 指向32字节密钥文件。
+  # 未配置时跳过并明确提示；随后健康检查以 exit 1 warning 提醒尚未具备异地副本。
+  if [ -n "${WMS_OFFSITE_DIR:-}" ]; then
+    echo "加密异地副本：$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')"
+    node deploy/backup-offsite.mjs --latest
+  else
+    echo "尚未配置 WMS_OFFSITE_DIR，本次未生成加密异地副本" >&2
+  fi
+
+  # 本地校验通过、且（若配置了异地）加密副本/上传标记确认成功后，才更新“无改动跳过”的指纹水位。
+  # 记录失败不影响本次已成功的备份，下一轮会按旧水位重新核对（最多多备一份）。
+  if ! node deploy/backup-change-gate.mjs commit; then
+    echo "警告：未能更新“无改动跳过”的指纹记录；下一轮备份时会重新核对，必要时照常备份" >&2
+  fi
 fi
 
 # 退出码 0 healthy / 1 warning / 2 critical；非0让 cron 日志显式暴露降级或故障。

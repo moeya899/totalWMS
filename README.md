@@ -176,6 +176,10 @@ PG_IDLE_TX_TIMEOUT_MS=60000
 # 可选：备份/恢复外部进程长时上限（毫秒）
 WMS_BACKUP_TIMEOUT_MS=900000
 WMS_RESTORE_TIMEOUT_MS=1800000
+# 可选：备份变更闸门（默认开启；每 30 分钟核对，无写入则跳过；每天 03:00 强制一份）
+# WMS_BACKUP_CHANGE_GATE=1
+# WMS_BACKUP_FORCE_HOUR=3
+# WMS_BACKUP_FORCE_MAX_AGE_HOURS=24
 # 可选：关闭对百度/腾讯 HTTPS 的校时外呼，只保留本地时间倒退检测
 WMS_CLOCK_CHECK=off
 # 可选：仅当确有跨源前端需要直接调用 API 时配置，逗号分隔精确 Origin
@@ -240,11 +244,13 @@ sudo systemctl reload nginx
 ### 4.7 备份与定时任务
 
 - 应用在管理员首次登录、手动点击「备份到服务器」、恢复前会自动生成逻辑备份，默认保留 45 天并永远保留最新一份；界面支持完整性校验与一键恢复。
-- 可选每日定时备份（cron 可由 root 启动；`deploy/backup.sh` 会立即 `runuser` 自降权为服务用户 `wms`，拒绝以 root 写 root:root 0600 备份。输出追加到日志）：
+- 定时备份每 30 分钟核对一次（cron 可由 root 启动；`deploy/backup.sh` 会立即 `runuser` 自降权为服务用户 `wms`，拒绝以 root 写 root:root 0600 备份；`flock -n` 防止上一轮未结束时并发执行；输出追加到日志）：
 
 ```cron
-0 3 * * * /opt/warehouse-cloud/deploy/backup.sh >> /var/log/wms-backup.log 2>&1
+*/30 * * * * flock -n /run/lock/wms-backup.lock /opt/warehouse-cloud/deploy/backup.sh >> /var/log/wms-backup.log 2>&1
 ```
+
+- **无改动跳过（变更闸门，默认开启）**：`deploy/backup.sh` 在 `pg_dump` 前调用 `deploy/backup-change-gate.mjs check`，用 `pg_stat_database` 的 `tup_inserted/tup_updated/tup_deleted`、`stats_reset` 和用户表 `relfilenode` 指纹判断「自上次成功备份以来有没有写入」：只读查询、checkpoint、autovacuum 不会触发；INSERT/UPDATE/DELETE/DDL、TRUNCATE/表重写会触发。指纹一致、上次备份本地旁挂校验有效、已配置异地时密文对象与上传成功标记确认成功、且未到强制备份时段时，本轮跳过 dump 与异地复制（仍执行 `backup-health.mjs`）；否则照常备份，成功后再由 `commit` 记录新指纹。**每天 03:00（Asia/Shanghai）强制备份一份**，另有 24 小时上限兜底；任何核对异常、状态缺失、备份/上传失败都按「照常备份」处理，绝不静默跳过。界面「备份到服务器」与恢复前留底不受闸门影响。状态文件（`.backup-change-gate.json/.pending.json/.result.json`）在实例状态目录，不写进 OSS。可调环境变量：`WMS_BACKUP_CHANGE_GATE=0` 关闭；`WMS_BACKUP_FORCE_HOUR`（默认 3）；`WMS_BACKUP_FORCE_MAX_AGE_HOURS`（默认 24）。
 
 - 脚本会自动挑选可执行的最新版 `pg_dump`/`pg_restore`；机器上装有多版本 PostgreSQL 时建议显式设置 `WMS_PG_BIN=/usr/lib/postgresql/16/bin`。
 - 备份在同目录隐藏 `.part` 生成，SHA-256 与全量结构校验通过后原子发布为 `.dump` 并写旁挂结论；运行中/损坏件不会出现在可恢复列表，下载与恢复都拒绝未通过校验的文件。
@@ -270,7 +276,7 @@ WMS_OFFSITE_MAX_AGE_HOURS=36
 WMS_DRILL_MAX_AGE_DAYS=30
 ```
 
-3. 每日 cron 的 `deploy/backup.sh` 会自动：本地校验发布 → `node deploy/backup-offsite.mjs --latest` 流式 AES-256-GCM 加密复制到 `WMS_OFFSITE_DIR/objects/<backup>.offsite/{payload.wmsenc,manifest.json}` → `node deploy/backup-health.mjs`。异地目录不保存明文 dump、密钥或明文临时件；重复执行幂等，过期清理始终保留最新有效密文。也可手动执行 `npm run backup:offsite` / `npm run backup:health`。
+3. cron（每 30 分钟）的 `deploy/backup.sh` 在变更闸门判定需要备份时会自动：本地校验发布 → `node deploy/backup-offsite.mjs --latest` 流式 AES-256-GCM 加密复制到 `WMS_OFFSITE_DIR/objects/<backup>.offsite/{payload.wmsenc,manifest.json}` → `node deploy/backup-health.mjs`。异地目录不保存明文 dump、密钥或明文临时件；重复执行幂等，过期清理始终保留最新有效密文。也可手动执行 `npm run backup:offsite` / `npm run backup:health`。
 4. 恢复演练使用**独立管理连接** `WMS_DRILL_ADMIN_URL`（需 CREATEDB，建议指同实例 `postgres` 维护库或独立演练实例；脚本拒绝它指向业务 `DATABASE_URL` 同库）。完整演练从异地密文流式解密、校验 GCM/密文SHA/明文SHA，创建随机 `drill_*` 临时库真实 `pg_restore`，逐表计数对账，最后强制删除临时库与明文；结果写实例状态目录 `.last-restore-drill.json`。仅做解密/TOC 检查用 `node deploy/backup-restore-drill.mjs --latest --verify-only`，该模式不写完整演练状态。
 5. `backup-health.mjs` 返回 `0 healthy / 1 warning / 2 critical`：检查新鲜有效本地备份、invalid/验证失败数、磁盘可用空间/比例、最近 API 恢复耗时 `.last-restore.json`、最近加密异地复制及密文SHA、最近完整恢复演练时长。健康检查本身不做 GCM 解密（不需要密钥）；完整加解密在复制与演练时验证。建议另用监控系统采集该退出码/`--json` 输出并对非0告警。
 
